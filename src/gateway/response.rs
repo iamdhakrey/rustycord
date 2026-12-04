@@ -213,10 +213,11 @@ pub enum GatewayReceiveEventName {
     /// Unknown event
     /// This is a catch-all for any event that is not yet implemented
     /// in the library.
-    #[serde(untagged)]
+    #[serde(other)]
     Unknown,
 }
 
+#[allow(clippy::match_like_matches_macro)]
 impl PartialEq for GatewayReceiveEventName {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -296,6 +297,7 @@ impl PartialEq for GatewayReceiveEventName {
             (Self::WEBHOOKS_UPDATE, Self::WEBHOOKS_UPDATE) => true,
             (Self::MESSAGE_POLL_VOTE_ADD, Self::MESSAGE_POLL_VOTE_ADD) => true,
             (Self::MESSAGE_POLL_VOTE_REMOVE, Self::MESSAGE_POLL_VOTE_REMOVE) => true,
+            (Self::Unknown, Self::Unknown) => true,
             _ => false,
         }
     }
@@ -303,6 +305,7 @@ impl PartialEq for GatewayReceiveEventName {
 
 #[derive(Debug, Serialize, Deserialize, Copy)]
 pub enum DiscordOpCode {
+    Unknown = -1,
     Dispatch = 0,
     Heartbeat = 1,
     Identify = 2,
@@ -316,9 +319,11 @@ pub enum DiscordOpCode {
     HeartbeatAck = 11,
 }
 
+#[allow(clippy::match_like_matches_macro)]
 impl PartialEq for DiscordOpCode {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
+            (Self::Unknown, Self::Unknown) => true,
             (Self::Dispatch, Self::Dispatch) => true,
             (Self::Heartbeat, Self::Heartbeat) => true,
             (Self::Identify, Self::Identify) => true,
@@ -330,6 +335,7 @@ impl PartialEq for DiscordOpCode {
             (Self::InvalidSession, Self::InvalidSession) => true,
             (Self::Hello, Self::Hello) => true,
             (Self::HeartbeatAck, Self::HeartbeatAck) => true,
+            (Self::Unknown, _) => false,
             _ => false,
         }
     }
@@ -355,16 +361,15 @@ impl From<i8> for DiscordOpCode {
             9 => DiscordOpCode::InvalidSession,
             10 => DiscordOpCode::Hello,
             11 => DiscordOpCode::HeartbeatAck,
-            _ => panic!("Invalid OpCode"),
+            _ => DiscordOpCode::Unknown,
         }
     }
 }
 
-
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct DiscordReceiveEvent {
-    pub t: GatewayReceiveEventName,
-    pub s: Option<i32>,
+    pub t: Option<GatewayReceiveEventName>,
+    pub s: Option<i64>,
     pub op: i8,
     pub d: Option<serde_json::Value>,
 }
@@ -372,7 +377,34 @@ pub struct DiscordReceiveEvent {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ReceiveEvent {
     pub t: GatewayReceiveEventName,
-    pub s: Option<i32>,
+    pub s: Option<i64>,
     pub op: DiscordOpCode,
     pub d: Option<serde_json::Value>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DiscordOpCode, DiscordReceiveEvent, GatewayReceiveEventName};
+
+    #[test]
+    fn parses_non_dispatch_events_without_a_dispatch_name() {
+        let hello: DiscordReceiveEvent =
+            serde_json::from_str(r#"{"op":10,"d":{"heartbeat_interval":41250},"s":null,"t":null}"#)
+                .unwrap();
+        assert_eq!(hello.op, 10);
+        assert!(hello.t.is_none());
+    }
+
+    #[test]
+    fn unknown_dispatch_names_are_mappable_to_unknown() {
+        let event: DiscordReceiveEvent =
+            serde_json::from_str(r#"{"op":0,"d":{},"s":42,"t":"FUTURE_EVENT"}"#).unwrap();
+        let event_name = event.t.unwrap_or(GatewayReceiveEventName::Unknown);
+        assert_eq!(event_name, GatewayReceiveEventName::Unknown);
+    }
+
+    #[test]
+    fn unknown_gateway_opcodes_map_to_unknown_instead_of_panicking() {
+        assert_eq!(DiscordOpCode::from(99), DiscordOpCode::Unknown);
+    }
 }

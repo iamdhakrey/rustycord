@@ -188,13 +188,62 @@ pub struct MessageActivity {
     pub party_id: Option<String>,
 }
 
+/// Gateway payload used by MESSAGE_REACTION_ADD and MESSAGE_REACTION_REMOVE.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct ReactionEventPayload {
+    /// The user who added or removed the reaction.
+    pub user_id: String,
+    pub channel_id: String,
+    pub message_id: String,
+    pub guild_id: Option<String>,
+    /// Guild member data when the reaction happened in a guild.
+    pub member: Option<serde_json::Value>,
+    pub emoji: Emoji,
+    /// Whether this was part of a super-reaction burst.
+    pub burst: Option<bool>,
+    pub burst_colors: Option<Vec<String>>,
+}
+
+/// Reference to a source message. Used when replying to messages.
+///
+/// More: <https://discord.com/developers/docs/resources/message#message-reference-object>
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct MessageReference {
+    /// The id of the message being replied to.
+    pub message_id: String,
+
+    /// The channel containing the source message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+
+    /// The guild containing the source message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guild_id: Option<String>,
+
+    /// Whether Discord should error if the referenced message no longer exists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fail_if_not_exists: Option<bool>,
+}
+
+impl MessageReference {
+    /// Create a reference to `message_id` in `channel_id`.
+    pub fn reply(channel_id: &str, message_id: &str) -> Self {
+        Self {
+            message_id: message_id.to_string(),
+            channel_id: Some(channel_id.to_string()),
+            guild_id: None,
+            fail_if_not_exists: Some(false),
+        }
+    }
+}
+
 /// Represent a message sent in a channel
 ///
 ///
 ///
 /// - Note: Field specific to the `MESSAGE_CREATE` and `MESSAGE_UPDATE` events are listed in the Gateway Documentation
-/// - Note: An app will receive empty values in the `content`, `embeds`, `attachement` and `component` fields while `poll`
-/// will be ommited if they have not configured the `MESSAGE_CONTENT` intent
+/// - Note: An app will receive empty values in the `content`, `embeds`, `attachment` and `component` fields when `poll`
+///   is omitted if the `MESSAGE_CONTENT` intent is not configured
 ///
 /// More: <https://discord.com/developers/docs/resources/message#message-object>
 #[derive(Serialize, Deserialize, Debug)]
@@ -285,8 +334,10 @@ pub struct ChannelMessage {
 /// More: <https://discord.com/developers/docs/resources/channel#message-object-message-activity-structure>
 ///
 /// - Note: Field specific to the `MESSAGE_CREATE` and `MESSAGE_UPDATE` events are listed in the Gateway Documentation
-/// - Note: An app will receive empty values in the `content`, `embeds`, `attachement` and `component` fields while `poll`
+/// - Note: An app will receive empty values in the `content`, `embeds`, `attachment` and `component` fields when `poll`
+///   is omitted if the `MESSAGE_CONTENT` intent is not configured
 impl ChannelMessage {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         id: String,
         channel_id: String,
@@ -336,5 +387,43 @@ impl ChannelMessage {
 
     pub async fn send(&self, message: String) -> () {
         println!("Message sent: {}", message);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MessageReference, ReactionEventPayload};
+
+    #[test]
+    fn reaction_events_accept_unicode_and_custom_emoji() {
+        let unicode: ReactionEventPayload = serde_json::from_value(serde_json::json!({
+            "user_id": "10",
+            "channel_id": "20",
+            "message_id": "30",
+            "guild_id": "40",
+            "emoji": {"id": null, "name": "👍"},
+            "burst": false
+        }))
+        .unwrap();
+        assert_eq!(unicode.emoji.name.as_deref(), Some("👍"));
+
+        let custom: ReactionEventPayload = serde_json::from_value(serde_json::json!({
+            "user_id": "10",
+            "channel_id": "20",
+            "message_id": "30",
+            "emoji": {"id": "50", "name": "party"}
+        }))
+        .unwrap();
+        assert_eq!(custom.guild_id, None);
+        assert_eq!(custom.member, None);
+        assert_eq!(custom.emoji.id.as_deref(), Some("50"));
+    }
+
+    #[test]
+    fn message_reference_is_a_reply_payload() {
+        let reference = MessageReference::reply("channel", "message");
+        assert_eq!(reference.message_id, "message");
+        assert_eq!(reference.channel_id.as_deref(), Some("channel"));
+        assert_eq!(reference.fail_if_not_exists, Some(false));
     }
 }

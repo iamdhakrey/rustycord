@@ -3,8 +3,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
+type PrefixCommandCallback =
+    Box<dyn Fn(&ChannelMessage, &Client) -> MessageHandlerResult + Send + Sync>;
+
 use crate::client::Client;
-use crate::message::ChannelMessage;
+use crate::message::{ChannelMessage, ReactionEventPayload};
 
 /// Result type for message handler operations
 pub type MessageHandlerResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
@@ -34,6 +37,26 @@ pub trait MessageHandler: Send + Sync {
         &self,
         _message_id: &str,
         _channel_id: &str,
+        _client: &Client,
+    ) -> MessageHandlerResult {
+        // Default implementation - can be overridden
+        Ok(())
+    }
+
+    /// Handle a reaction add event
+    async fn on_reaction_add(
+        &self,
+        _reaction: &ReactionEventPayload,
+        _client: &Client,
+    ) -> MessageHandlerResult {
+        // Default implementation - can be overridden
+        Ok(())
+    }
+
+    /// Handle a reaction remove event
+    async fn on_reaction_remove(
+        &self,
+        _reaction: &ReactionEventPayload,
         _client: &Client,
     ) -> MessageHandlerResult {
         // Default implementation - can be overridden
@@ -105,10 +128,7 @@ impl MessageHandler for PingPongHandler {
 /// Command-based message handler with prefix support
 pub struct CommandHandler {
     prefix: String,
-    commands: HashMap<
-        String,
-        Box<dyn Fn(&ChannelMessage, &Client) -> MessageHandlerResult + Send + Sync>,
-    >,
+    commands: HashMap<String, PrefixCommandCallback>,
 }
 
 impl CommandHandler {
@@ -250,6 +270,12 @@ impl PrefixListenerRegistry {
     pub async fn get_prefix_commands(&self, prefix: &str) -> Option<Vec<String>> {
         let handlers = self.prefix_handlers.read().await;
         handlers.get(prefix).map(|h| h.get_commands())
+    }
+}
+
+impl Default for PrefixListenerRegistry {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -415,6 +441,50 @@ impl MessageHandlerRegistry {
                 .await
             {
                 log::error!("❌ Error in message delete handler {}: {:?}", index + 1, e);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub async fn handle_reaction_add(
+        &self,
+        reaction: &ReactionEventPayload,
+        client: &Client,
+    ) -> MessageHandlerResult {
+        let handlers = self.handlers.read().await;
+        log::debug!(
+            "🔄 Processing MESSAGE_REACTION_ADD with {} handler(s)",
+            handlers.len()
+        );
+
+        for (index, handler) in handlers.iter().enumerate() {
+            if let Err(err) = handler.on_reaction_add(reaction, client).await {
+                log::error!("❌ Error in reaction add handler {}: {:?}", index + 1, err);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub async fn handle_reaction_remove(
+        &self,
+        reaction: &ReactionEventPayload,
+        client: &Client,
+    ) -> MessageHandlerResult {
+        let handlers = self.handlers.read().await;
+        log::debug!(
+            "🔄 Processing MESSAGE_REACTION_REMOVE with {} handler(s)",
+            handlers.len()
+        );
+
+        for (index, handler) in handlers.iter().enumerate() {
+            if let Err(err) = handler.on_reaction_remove(reaction, client).await {
+                log::error!(
+                    "❌ Error in reaction remove handler {}: {:?}",
+                    index + 1,
+                    err
+                );
             }
         }
 

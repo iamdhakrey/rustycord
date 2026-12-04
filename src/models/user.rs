@@ -40,13 +40,51 @@ pub struct User {
     pub public_flags: i32,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, Default)]
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub enum PremiumType {
     #[default]
     None = 0,
     NitroClassic = 1,
     Nitro = 2,
     NitroBasic = 3,
+}
+
+impl Serialize for PremiumType {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_u8(*self as u8)
+    }
+}
+
+impl<'de> Deserialize<'de> for PremiumType {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = u8::deserialize(deserializer)?;
+        Ok(match value {
+            1 => Self::NitroClassic,
+            2 => Self::Nitro,
+            3 => Self::NitroBasic,
+            _ => Self::None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PremiumType;
+
+    #[test]
+    fn premium_type_accepts_discord_numeric_values() {
+        assert_eq!(
+            serde_json::from_value::<PremiumType>(serde_json::json!(2)).unwrap(),
+            PremiumType::Nitro
+        );
+        assert_eq!(serde_json::to_value(PremiumType::NitroBasic).unwrap(), 3);
+    }
 }
 
 // #[derive(Debug, Serialize, Deserialize, Clone, Default)]

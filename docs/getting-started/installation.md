@@ -113,29 +113,21 @@ Cargo.lock
 Create a simple test bot in `src/main.rs`:
 
 ```rust
-use rustycord::{Bot, Client, logger};
+use rustycord::{bot::Bot, gateway::intents};
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() {
     // Load environment variables
     dotenv::dotenv().ok();
-    
-    // Initialize logging
-    logger::setup_logger(logger::LogLevel::Info)?;
     
     // Get bot token
     let token = std::env::var("DISCORD_TOKEN")
         .expect("DISCORD_TOKEN environment variable not set");
     
-    // Create client and bot
-    println!("Creating Discord client...");
-    let client = Client::new(&token).await?;
-    
+    // Create and start the bot
     println!("Starting bot...");
-    let bot = Bot::new(client);
-    bot.start().await?;
-    
-    Ok(())
+    let mut bot = Bot::builder(Some(intents::ALL_INTENTS)).await;
+    bot.run(token, Some("info".to_string())).await;
 }
 ```
 
@@ -160,8 +152,8 @@ You should see log output indicating your bot has connected to Discord!
 Now that you have rustycord installed and a basic bot running:
 
 - [Create Your First Bot](first-bot.md) - Build a simple echo bot
-- [Bot Configuration](configuration.md) - Learn about bot settings
-- [Message Handlers](../user-guide/message-handlers.md) - Handle user messages
+- [Bot Configuration](../user-guide/bot-basics.md) - Learn about bot settings
+- [Message Handlers](../examples/message-handler.md) - Handle user messages
 
 ## Troubleshooting
 

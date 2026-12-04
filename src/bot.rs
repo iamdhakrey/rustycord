@@ -26,7 +26,7 @@ impl BotBase {
             log::debug!("🎯 Bot intents not specified, will use defaults");
         }
         BotBase {
-            intents: intents,
+            intents,
             client: None,
             presence: None,
         }

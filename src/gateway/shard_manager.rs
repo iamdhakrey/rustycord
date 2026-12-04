@@ -34,36 +34,15 @@ impl ShardManager {
                     1
                 }
             };
-            let intents = intents;
-            let compress = false;
-            let large_threshold = Some(50);
-            let shard = Some(vec![shard_id as i32, self.total_shards as i32]);
             let presence = presense.clone(); // Initialize with your desired presence if any
             let client = self.client.clone();
 
             // Spawn each shard as a separate task
             let shard_task = async move {
-                let mut shard_manager = Manager::new(token.clone(), intents, shard_id, self.total_shards).await;
+                let mut shard_manager =
+                    Manager::new(token, intents, shard_id, self.total_shards).await;
                 shard_manager.set_client(client);
-                shard_manager.send_identify(
-                    token,
-                    intents,
-                    compress,
-                    large_threshold,
-                    shard,
-                    presence,
-                ).await;
-
-                loop {
-                    // Handle heartbeats
-                    shard_manager.handle_heartbeat().await;
-
-                    // Handle incoming events
-                    shard_manager.handle_event().await;
-
-                    // Sleep for a short duration to prevent tight looping
-                    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-                }
+                shard_manager.run(presence).await;
             };
 
             shard_tasks.push(shard_task);

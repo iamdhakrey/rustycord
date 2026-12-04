@@ -1,5 +1,4 @@
 use rustycord::{bot::Bot, gateway::intents};
-use tokio;
 
 #[tokio::main]
 async fn main() {

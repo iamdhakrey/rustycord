@@ -1,207 +1,188 @@
-use crate::message::ChannelMessage;
 use async_trait::async_trait;
 use log::{debug, error, info, warn};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
-/// A command that can be executed when a message matches a prefix
+use crate::message::ChannelMessage;
+use crate::utils::Args;
+
+pub type PrefixCommandResult = Result<Option<String>, Box<dyn std::error::Error + Send + Sync>>;
+
+fn normalize_name(name: &str, case_sensitive: bool) -> String {
+    if case_sensitive {
+        name.to_string()
+    } else {
+        name.to_lowercase()
+    }
+}
+
+/// A command that can be executed when a message matches a prefix.
 #[async_trait]
 pub trait PrefixCommand: Send + Sync {
-    /// Execute the command with the given message and arguments
-    async fn execute(
-        &self,
-        message: &ChannelMessage,
-        args: Vec<&str>,
-    ) -> Result<Option<String>, Box<dyn std::error::Error + Send + Sync>>;
+    /// Legacy whitespace-separated argument interface.
+    async fn execute(&self, message: &ChannelMessage, args: Vec<&str>) -> PrefixCommandResult;
 
-    /// Get the command description for help messages
+    /// Quote-aware argument interface used by the command framework.
+    async fn execute_with_args(&self, message: &ChannelMessage, args: Args) -> PrefixCommandResult {
+        let legacy_args: Vec<&str> = args.as_ref().iter().map(String::as_str).collect();
+        self.execute(message, legacy_args).await
+    }
+
     fn description(&self) -> &str;
 
-    /// Get command aliases (optional)
     fn aliases(&self) -> Vec<&str> {
         vec![]
     }
 }
 
-/// Registry for prefix-based commands
+/// Registry and dispatcher for prefix commands.
 pub struct PrefixListener {
-    /// The prefix to listen for (e.g., "!", "?", ">>")
     prefix: String,
-    /// Registered commands mapped by name
     commands: Arc<RwLock<HashMap<String, Box<dyn PrefixCommand>>>>,
-    /// Whether to be case sensitive for command names
+    aliases: Arc<RwLock<HashMap<String, String>>>,
     case_sensitive: bool,
 }
 
 impl PrefixListener {
-    /// Create a new prefix listener with the specified prefix
     pub fn new(prefix: &str) -> Self {
-        info!("Creating new PrefixListener with prefix: '{}'", prefix);
+        info!("Creating PrefixListener with prefix: '{}'", prefix);
         Self {
             prefix: prefix.to_string(),
             commands: Arc::new(RwLock::new(HashMap::new())),
+            aliases: Arc::new(RwLock::new(HashMap::new())),
             case_sensitive: false,
         }
     }
 
-    /// Create a new case-sensitive prefix listener
     pub fn new_case_sensitive(prefix: &str) -> Self {
         info!(
-            "Creating new case-sensitive PrefixListener with prefix: '{}'",
+            "Creating case-sensitive PrefixListener with prefix: '{}'",
             prefix
         );
         Self {
             prefix: prefix.to_string(),
             commands: Arc::new(RwLock::new(HashMap::new())),
+            aliases: Arc::new(RwLock::new(HashMap::new())),
             case_sensitive: true,
         }
     }
 
-    /// Register a command with the given name
-    pub async fn register_command(&self, name: &str, command: Box<dyn PrefixCommand>) {
-        let mut commands = self.commands.write().await;
-        let key = if self.case_sensitive {
-            name.to_string()
-        } else {
-            name.to_lowercase()
-        };
-
-        info!(
-            "Registering command '{}' with prefix '{}'",
-            name, self.prefix
-        );
-        commands.insert(key.clone(), command);
-
-        // Also register aliases
-        if let Some(cmd) = commands.get(&key) {
-            let aliases = cmd.aliases();
-            for alias in aliases {
-                let _alias_key = if self.case_sensitive {
-                    alias.to_string()
-                } else {
-                    alias.to_lowercase()
-                };
-                debug!("Registering alias '{}' for command '{}'", alias, name);
-                // Note: We can't insert the same box twice, so we'd need to use Arc<dyn PrefixCommand>
-                // For now, we'll just log that aliases are registered but not implement the storage
-            }
-        }
-
-        debug!("Total commands registered: {}", commands.len());
+    async fn resolved_command_name(&self, name: &str) -> String {
+        let normalized_name = normalize_name(name, self.case_sensitive);
+        self.aliases
+            .read()
+            .await
+            .get(&normalized_name)
+            .cloned()
+            .unwrap_or(normalized_name)
     }
 
-    /// Unregister a command
-    pub async fn unregister_command(&self, name: &str) {
-        let mut commands = self.commands.write().await;
-        let key = if self.case_sensitive {
-            name.to_string()
-        } else {
-            name.to_lowercase()
-        };
+    pub async fn register_command(&self, name: &str, command: Box<dyn PrefixCommand>) {
+        let normalized_name = normalize_name(name, self.case_sensitive);
+        let command_aliases: Vec<String> =
+            command.aliases().into_iter().map(str::to_owned).collect();
+        self.commands
+            .write()
+            .await
+            .insert(normalized_name.clone(), command);
+        info!(
+            "Registered command '{}' with prefix '{}'",
+            name, self.prefix
+        );
 
-        if commands.remove(&key).is_some() {
+        let mut aliases = self.aliases.write().await;
+        for alias in command_aliases {
+            let normalized_alias = normalize_name(&alias, self.case_sensitive);
+            aliases.insert(normalized_alias, normalized_name.clone());
+        }
+    }
+
+    pub async fn unregister_command(&self, name: &str) {
+        let normalized_name = normalize_name(name, self.case_sensitive);
+        let mut commands = self.commands.write().await;
+        if let Some(command) = commands.remove(&normalized_name) {
+            let mut aliases = self.aliases.write().await;
+            for alias in command.aliases() {
+                aliases.remove(&normalize_name(alias, self.case_sensitive));
+            }
             info!("Unregistered command '{}'", name);
         } else {
             warn!("Attempted to unregister non-existent command '{}'", name);
         }
     }
 
-    /// Check if a message matches the prefix and execute the command if found
-    pub async fn handle_message(
-        &self,
-        message: &ChannelMessage,
-    ) -> Result<Option<String>, Box<dyn std::error::Error + Send + Sync>> {
-        // Check if message starts with our prefix
+    /// Parse and execute a matching command.
+    pub async fn handle_message(&self, message: &ChannelMessage) -> PrefixCommandResult {
         if !message.content.starts_with(&self.prefix) {
             return Ok(None);
         }
 
-        debug!(
-            "Message matches prefix '{}': {}",
-            self.prefix, message.content
-        );
-
-        // Remove prefix and split into command and arguments
-        let content_without_prefix = &message.content[self.prefix.len()..];
-        let parts: Vec<&str> = content_without_prefix.split_whitespace().collect();
-
+        let content = &message.content[self.prefix.len()..];
+        let parts = Args::parse(content)
+            .map_err(|parse_error| format!("Failed to parse command arguments: {}", parse_error))?;
         if parts.is_empty() {
             debug!("No command specified after prefix");
             return Ok(None);
         }
 
-        let command_name = parts[0];
-        let args = if parts.len() > 1 { &parts[1..] } else { &[] };
-
-        let key = if self.case_sensitive {
-            command_name.to_string()
-        } else {
-            command_name.to_lowercase()
-        };
-
-        debug!(
-            "Looking for command '{}' (normalized: '{}') with {} args",
-            command_name,
-            key,
-            args.len()
-        );
-
-        // Find and execute command
+        let command_name = parts.get(0).expect("argument presence was checked");
+        let args = Args::from(parts.rest().to_vec());
+        let resolved_name = self.resolved_command_name(command_name).await;
         let commands = self.commands.read().await;
-        if let Some(command) = commands.get(&key) {
-            info!(
-                "Executing command '{}' for user {} with args: {:?}",
-                command_name, message.author.id, args
-            );
-            match command.execute(message, args.to_vec()).await {
-                Ok(response) => {
-                    if response.is_some() {
-                        debug!("Command '{}' returned response", command_name);
-                    } else {
-                        debug!("Command '{}' returned no response", command_name);
-                    }
-                    Ok(response)
-                }
-                Err(e) => {
-                    error!("Error executing command '{}': {}", command_name, e);
-                    Err(e)
-                }
+
+        match commands.get(&resolved_name) {
+            Some(command) => {
+                debug!(
+                    "Executing command '{}' for user {} with args: {:?}",
+                    command_name, message.author.id, args
+                );
+                command
+                    .execute_with_args(message, args)
+                    .await
+                    .map_err(|command_error| {
+                        error!(
+                            "Error executing command '{}': {}",
+                            command_name, command_error
+                        );
+                        command_error
+                    })
             }
-        } else {
-            debug!(
-                "Unknown command '{}' with prefix '{}'",
-                command_name, self.prefix
-            );
-            Ok(None)
+            None => {
+                debug!(
+                    "Unknown command '{}' with prefix '{}'",
+                    command_name, self.prefix
+                );
+                Ok(None)
+            }
         }
     }
 
-    /// Get a list of all registered commands
     pub async fn list_commands(&self) -> Vec<String> {
-        let commands = self.commands.read().await;
-        commands.keys().cloned().collect()
+        self.commands.read().await.keys().cloned().collect()
     }
 
-    /// Get help for a specific command
     pub async fn get_command_help(&self, command_name: &str) -> Option<String> {
-        let key = if self.case_sensitive {
-            command_name.to_string()
-        } else {
-            command_name.to_lowercase()
-        };
-
-        let commands = self.commands.read().await;
-        commands.get(&key).map(|cmd| cmd.description().to_string())
+        let resolved_name = self.resolved_command_name(command_name).await;
+        self.commands
+            .read()
+            .await
+            .get(&resolved_name)
+            .map(|command| command.description().to_string())
     }
 
-    /// Get the prefix being used
     pub fn prefix(&self) -> &str {
         &self.prefix
     }
 }
 
-/// Built-in help command
+impl Default for PrefixListener {
+    fn default() -> Self {
+        Self::new("!")
+    }
+}
+
+/// Built-in help command.
 pub struct HelpCommand {
     listener: Arc<PrefixListener>,
 }
@@ -214,46 +195,39 @@ impl HelpCommand {
 
 #[async_trait]
 impl PrefixCommand for HelpCommand {
-    async fn execute(
-        &self,
-        _message: &ChannelMessage,
-        args: Vec<&str>,
-    ) -> Result<Option<String>, Box<dyn std::error::Error + Send + Sync>> {
+    async fn execute(&self, _message: &ChannelMessage, args: Vec<&str>) -> PrefixCommandResult {
         if args.is_empty() {
-            // List all commands
-            let commands = self.listener.list_commands().await;
+            let mut commands = self.listener.list_commands().await;
+            commands.sort();
             if commands.is_empty() {
-                Ok(Some("No commands available.".to_string()))
-            } else {
-                let mut response = format!(
-                    "Available commands (prefix: `{}`):\n",
-                    self.listener.prefix()
-                );
-                for command in commands {
-                    response.push_str(&format!("• `{}{}`\n", self.listener.prefix(), command));
-                }
-                response.push_str(&format!(
-                    "\nUse `{}help <command>` for detailed help.",
-                    self.listener.prefix()
-                ));
-                Ok(Some(response))
+                return Ok(Some("No commands available.".to_string()));
             }
+            let mut response = format!(
+                "Available commands (prefix: `{}`):\n",
+                self.listener.prefix()
+            );
+            for command in commands {
+                response.push_str(&format!("• `{}{}`\n", self.listener.prefix(), command));
+            }
+            response.push_str(&format!(
+                "\nUse `{}help <command>` for detailed help.",
+                self.listener.prefix()
+            ));
+            Ok(Some(response))
         } else {
-            // Get help for specific command
             let command_name = args[0];
-            if let Some(help_text) = self.listener.get_command_help(command_name).await {
-                Ok(Some(format!(
+            match self.listener.get_command_help(command_name).await {
+                Some(help) => Ok(Some(format!(
                     "**{}{}**: {}",
                     self.listener.prefix(),
                     command_name,
-                    help_text
-                )))
-            } else {
-                Ok(Some(format!(
+                    help
+                ))),
+                None => Ok(Some(format!(
                     "Command `{}{}` not found.",
                     self.listener.prefix(),
                     command_name
-                )))
+                ))),
             }
         }
     }
@@ -267,16 +241,11 @@ impl PrefixCommand for HelpCommand {
     }
 }
 
-/// Built-in ping command
 pub struct PingCommand;
 
 #[async_trait]
 impl PrefixCommand for PingCommand {
-    async fn execute(
-        &self,
-        _message: &ChannelMessage,
-        _args: Vec<&str>,
-    ) -> Result<Option<String>, Box<dyn std::error::Error + Send + Sync>> {
+    async fn execute(&self, _message: &ChannelMessage, _args: Vec<&str>) -> PrefixCommandResult {
         Ok(Some("Pong! 🏓".to_string()))
     }
 
@@ -289,16 +258,11 @@ impl PrefixCommand for PingCommand {
     }
 }
 
-/// Built-in echo command
 pub struct EchoPrefixCommand;
 
 #[async_trait]
 impl PrefixCommand for EchoPrefixCommand {
-    async fn execute(
-        &self,
-        _message: &ChannelMessage,
-        args: Vec<&str>,
-    ) -> Result<Option<String>, Box<dyn std::error::Error + Send + Sync>> {
+    async fn execute(&self, _message: &ChannelMessage, args: Vec<&str>) -> PrefixCommandResult {
         if args.is_empty() {
             Ok(Some("Please provide text to echo!".to_string()))
         } else {
@@ -312,5 +276,56 @@ impl PrefixCommand for EchoPrefixCommand {
 
     fn aliases(&self) -> Vec<&str> {
         vec!["repeat", "say"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PrefixCommand, PrefixCommandResult, PrefixListener};
+    use crate::message::ChannelMessage;
+
+    struct DummyCommand;
+
+    #[async_trait::async_trait]
+    impl PrefixCommand for DummyCommand {
+        async fn execute(
+            &self,
+            _message: &ChannelMessage,
+            _args: Vec<&str>,
+        ) -> PrefixCommandResult {
+            Ok(None)
+        }
+
+        fn description(&self) -> &str {
+            "Dummy command"
+        }
+
+        fn aliases(&self) -> Vec<&str> {
+            vec!["Dummy-Alias"]
+        }
+    }
+
+    #[tokio::test]
+    async fn aliases_resolve_to_canonical_commands_case_insensitively() {
+        let listener = PrefixListener::new("!");
+        listener
+            .register_command("Dummy", Box::new(DummyCommand))
+            .await;
+
+        assert_eq!(listener.resolved_command_name("dummy-alias").await, "dummy");
+        assert_eq!(listener.resolved_command_name("DUMMY").await, "dummy");
+        assert!(listener.get_command_help("DUMMY-ALIAS").await.is_some());
+    }
+
+    #[tokio::test]
+    async fn unregister_removes_command_and_alias() {
+        let listener = PrefixListener::new("!");
+        listener
+            .register_command("Dummy", Box::new(DummyCommand))
+            .await;
+        listener.unregister_command("dummy").await;
+
+        assert!(listener.list_commands().await.is_empty());
+        assert!(listener.get_command_help("dummy-alias").await.is_none());
     }
 }

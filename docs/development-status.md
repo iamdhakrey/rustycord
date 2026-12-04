@@ -43,7 +43,7 @@ rustycord is in **Alpha development** with the following characteristics:
 <tr>
 <td>Gateway Connection</td>
 <td class="status-working">✅ Working</td>
-<td>WebSocket connection stable</td>
+<td>Heartbeat, resumable sessions, reconnect backoff, and per-shard restart</td>
 </tr>
 <tr>
 <td>Message Handling</td>
@@ -62,18 +62,18 @@ rustycord is in **Alpha development** with the following characteristics:
 </tr>
 <tr>
 <td>Event System</td>
-<td class="status-development">⚠️ Partial</td>
-<td>Basic events work, advanced features missing</td>
+<td class="status-working">✅ Working</td>
+<td>Message, reaction, and application-command events</td>
 </tr>
 <tr>
 <td>Embed Support</td>
-<td class="status-development">⚠️ Partial</td>
-<td>Basic embeds work, complex features missing</td>
+<td class="status-working">✅ Working</td>
+<td>Fluent embed, media, field, and multipart attachment support</td>
 </tr>
 <tr>
 <td>Slash Commands</td>
-<td class="status-missing">❌ Missing</td>
-<td>Not implemented yet</td>
+<td class="status-working">✅ Working</td>
+<td>Registration, option types, interaction dispatch, and callback responses</td>
 </tr>
 <tr>
 <td>Voice Support</td>
@@ -82,18 +82,18 @@ rustycord is in **Alpha development** with the following characteristics:
 </tr>
 <tr>
 <td>Sharding</td>
-<td class="status-missing">❌ Missing</td>
-<td>Basic structure exists, not functional</td>
+<td class="status-development">⚠️ Partial</td>
+<td>Independent shard restarts and resume support; advanced coordination is planned</td>
 </tr>
 <tr>
 <td>Rate Limiting</td>
-<td class="status-missing">❌ Missing</td>
-<td>No rate limit handling</td>
+<td class="status-working">✅ Working</td>
+<td>Per-resource limits, proactive waits, and retry-after handling</td>
 </tr>
 <tr>
 <td>Comprehensive Testing</td>
-<td class="status-missing">❌ Missing</td>
-<td>Minimal test coverage</td>
+<td class="status-development">⚠️ Partial</td>
+<td>Feature regression tests added; live Discord integration coverage remains needed</td>
 </tr>
 <tr>
 <td>Documentation</td>
@@ -138,10 +138,10 @@ Do not expect:
 - Stabilize core APIs
 
 ### Phase 2: Essential Features
-- Implement slash commands
-- Add rate limiting
-- Improve sharding support
-- Enhanced embed system
+- ✅ Slash commands
+- ✅ Rate limiting
+- ⚠️ Sharding coordination improvements
+- ✅ Enhanced embed and attachment system
 
 ### Phase 3: Advanced Features
 - Voice support consideration

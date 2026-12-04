@@ -38,28 +38,28 @@ rustycord is a Discord bot library for Rust, designed to be a competitor to sere
 ### � High Priority (v0.1.x - Essential Core Features)
 
 #### Core Client Features
-- [ ] **Rate limit handling** - Critical for preventing 429 errors
-- [ ] **Connection reconnection and resuming** - Essential for stability
-- [ ] **Message editing and deletion** - Basic messaging completeness
-- [ ] **Message reply functionality** - Modern messaging requirement
+- [x] **Rate limit handling** - Critical for preventing 429 errors
+- [x] **Connection reconnection and resuming** - Essential for stability
+- [x] **Message editing and deletion** - Basic messaging completeness
+- [x] **Message reply functionality** - Modern messaging requirement
 - [ ] **Error handling improvements** - Better developer experience
 
 #### Basic Rich Content
-- [ ] **Enhanced embed management** - Core rich messaging
-- [ ] **File attachment handling** - Essential messaging feature
-- [ ] **Message reactions handling** - User interaction basics
+- [x] **Enhanced embed management** - Core rich messaging
+- [x] **File attachment handling** - Essential messaging feature
+- [x] **Message reactions handling** - User interaction basics
 
 ### 🔄 Medium Priority (v0.2.x - Extended Functionality)
 
 #### Command System
-- [ ] **Command framework with prefix support** - Bot command foundation
-- [ ] **Slash command support** - Modern Discord bot standard
+- [x] **Command framework with prefix support** - Bot command foundation
+- [x] **Slash command support** - Modern Discord bot standard
 - [ ] **Command permissions and restrictions** - Security and control
 
 #### Server Management Basics
-- [ ] **Guild and channel management** - Server administration basics
-- [ ] **Role management and permissions** - Access control
-- [ ] **Member management** (kick, ban, timeout) - Moderation basics
+- [x] **Guild and channel management** - Server administration basics
+- [x] **Role management and permissions** - Access control
+- [x] **Member management** (kick, ban, timeout) - Moderation basics
 
 #### Developer Experience
 - [x] Comprehensive logging system (trace, debug, info, warn, error levels)

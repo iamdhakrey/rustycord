@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 /// More: <https://discord.com/developers/docs/resources/application#application-object>
 ///
 /// - TODO: add full
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Application {
     /// ID of the app
     pub id: String,

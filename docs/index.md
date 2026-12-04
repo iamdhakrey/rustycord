@@ -21,12 +21,12 @@ A fast, lightweight, and feature-rich Discord bot library written in Rust.
 
 !!! info "Current Status"
     - ✅ Basic bot functionality working
-    - ✅ Message handling system implemented
-    - ✅ Prefix command system functional
+    - ✅ Message edit, deletion, replies, files, embeds, and reactions
+    - ✅ Prefix and slash command systems functional
+    - ✅ HTTP rate limiting and gateway resume support
     - ⚠️ Advanced features under development
-    - ❌ Slash commands not yet implemented
     - ❌ Voice support not available
-    - ❌ Comprehensive testing needed
+    - ❌ Comprehensive production testing needed
 
 ## Overview
 
@@ -38,48 +38,28 @@ rustycord is a modern Discord bot library that provides a clean, type-safe API f
 - **📝 Comprehensive Logging**: 5-level logging system with console and file output
 - **🔧 Flexible Message Handlers**: Trait-based message handling system
 - **🎯 Type Safety**: Leverages Rust's type system for compile-time safety
-- **📡 WebSocket Gateway**: Full Discord Gateway v10 support
-- **🌐 HTTP Client**: Complete Discord REST API client
-- **🎨 Rich Embeds**: Built-in support for Discord embeds
-- **⚡ Event System**: Comprehensive event handling and dispatching
+- **📡 WebSocket Gateway**: Discord Gateway v10 support with heartbeat, resume, and reconnect backoff
+- **🌐 HTTP Client**: Discord REST API client with per-resource rate limiting
+- **🎨 Rich Embeds**: Built-in embed builder with sized media and repeated fields
+- **📎 File Attachments**: Multipart file uploads with attachment metadata
+- **⚡ Event System**: Message, reaction, and application-command event handling
+- **🛠️ Guild Management**: Channel, role, kick, ban, timeout, and member-role wrappers
 
 ## Quick Start
 
 ```rust
-use rustycord::{Bot, Client, MessageHandler, logger};
+use rustycord::{bot::Bot, gateway::intents};
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize logging
-    logger::setup_logger(logger::LogLevel::Info)?;
-    
-    // Create client and bot
+async fn main() {
+    // Create the bot
+    let intent = intents::ALL_INTENTS;
+    let mut bot = Bot::builder(Some(intent)).await;
     let token = std::env::var("DISCORD_TOKEN")?;
-    let client = Client::new(&token).await?;
-    let mut bot = Bot::new(client);
-    
-    // Register message handlers
-    bot.register_message_handler(Box::new(EchoHandler));
-    
     // Start the bot
-    bot.start().await?;
-    
-    Ok(())
+    bot.run(token, Some("info".to_string())).await;
 }
 
-struct EchoHandler;
-
-#[async_trait::async_trait]
-impl MessageHandler for EchoHandler {
-    async fn handle_message(&self, message: &rustycord::Message) -> Result<Option<String>, Box<dyn std::error::Error + Send + Sync>> {
-        if message.content.starts_with("!echo ") {
-            let response = message.content.strip_prefix("!echo ").unwrap_or("");
-            Ok(Some(response.to_string()))
-        } else {
-            Ok(None)
-        }
-    }
-}
 ```
 
 ## Installation
@@ -88,7 +68,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rustycord = "0.1.0"
+rustycord = "0.1.5"
 tokio = { version = "1.0", features = ["full"] }
 ```
 
@@ -106,6 +86,8 @@ Ready to build your first Discord bot? Check out our [Getting Started Guide](get
 ## Documentation
 
 - [User Guide](user-guide/bot-basics.md) - Learn the fundamentals
+- [Slash Commands](user-guide/slash-commands.md) - Register and handle application commands
+- [Messages and Moderation](user-guide/message-operations.md) - Replies, files, reactions, and guild controls
 - [API Reference](api/client.md) - Complete API documentation
 - [Examples](examples/basic-bot.md) - Working code examples
 

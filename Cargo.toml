@@ -13,13 +13,34 @@ readme = "README.md"
 [dependencies]
 async-trait = "0.1"
 chrono = "0.4.42"
+dashmap = "5.5"
 fern = { version = "0.7.1", features = ["chrono", "colored"] }
 flate2 = { version = "1.1.5", features = ["zlib"] }
 futures = "0.3.31"
 log = "0.4.28"
+mime_guess = "2.0"
 os_info = "3.13.0"
-reqwest = { version = "0.12.23", features = ["json"] }
+reqwest = { version = "0.12.23", features = ["json", "multipart"] }
 serde = { version = "1.0.210", features = ["derive"] }
 serde_json = "1.0.145"
 tokio = { version = "1.47.1", features = ["full"] }
 tokio-tungstenite = { version = "0.27.0", features = ["native-tls", "url"] }
+urlencoding = "2.1"
+
+[dev-dependencies]
+dotenv = "0.15"
+
+# Keep the sample projects standalone for publishing/docs, while allowing the
+# root crate to verify that they compile against the current local API.
+[[example]]
+name = "basic"
+path = "examples/basic/src/main.rs"
+
+[[example]]
+name = "message_handler_example"
+path = "examples/message_handler/src/main.rs"
+
+[[example]]
+name = "prefix_commands"
+path = "examples/prefix_commands/src/main.rs"
+
