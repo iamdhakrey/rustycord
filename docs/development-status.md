@@ -73,7 +73,7 @@ rustycord is in **Alpha development** with the following characteristics:
 <tr>
 <td>Slash Commands</td>
 <td class="status-working">✅ Working</td>
-<td>Registration, option types, interaction dispatch, and callback responses</td>
+<td>Registration, option types, interaction dispatch, callback responses, and shared access restrictions</td>
 </tr>
 <tr>
 <td>Voice Support</td>
@@ -93,7 +93,7 @@ rustycord is in **Alpha development** with the following characteristics:
 <tr>
 <td>Comprehensive Testing</td>
 <td class="status-development">⚠️ Partial</td>
-<td>Feature regression tests added; live Discord integration coverage remains needed</td>
+<td>Unit and live Discord verification cover core behavior; production-scale testing remains needed</td>
 </tr>
 <tr>
 <td>Documentation</td>
@@ -139,6 +139,7 @@ Do not expect:
 
 ### Phase 2: Essential Features
 - ✅ Slash commands
+- ✅ Command permissions and restrictions
 - ✅ Rate limiting
 - ⚠️ Sharding coordination improvements
 - ✅ Enhanced embed and attachment system

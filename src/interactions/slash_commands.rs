@@ -5,6 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 use tokio::sync::RwLock;
 
 use crate::client::Client;
+use crate::utils::restrictions::{CommandInvocationContext, CommandRestrictions};
 
 pub type SlashCommandResult = Result<Option<String>, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -140,6 +141,10 @@ pub trait SlashCommand: Send + Sync {
         Vec::new()
     }
 
+    fn restrictions(&self) -> CommandRestrictions {
+        CommandRestrictions::unrestricted()
+    }
+
     async fn execute(&self, interaction: &Interaction, client: &Client) -> SlashCommandResult;
 
     fn definition(&self) -> SlashCommandDefinition {
@@ -265,6 +270,21 @@ impl SlashCommandRegistry {
                 return Ok(None);
             }
         };
+
+        let access_context = CommandInvocationContext::from_interaction(interaction);
+        if let Err(violation) = command.restrictions().check(&access_context) {
+            let response = json!({
+                "type": 4,
+                "data": {
+                    "content": violation.to_string(),
+                    "flags": 64
+                }
+            });
+            client
+                .respond_to_interaction(&interaction.id, &interaction.token, response)
+                .await?;
+            return Ok(None);
+        }
 
         let response = command.execute(interaction, client).await;
         match response {

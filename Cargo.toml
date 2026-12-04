@@ -55,3 +55,11 @@ path = "examples/message_handler/src/main.rs"
 name = "prefix_commands"
 path = "examples/prefix_commands/src/main.rs"
 
+[[example]]
+name = "restricted_prefix_commands"
+path = "examples/restricted_prefix_commands/src/main.rs"
+
+[[example]]
+name = "slash_commands"
+path = "examples/slash_commands/src/main.rs"
+

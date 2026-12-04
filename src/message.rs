@@ -254,6 +254,14 @@ pub struct ChannelMessage {
     /// The id of the channel the message was sent in
     pub channel_id: String,
 
+    /// The id of the guild the message was sent in, if available
+    #[serde(default)]
+    pub guild_id: Option<String>,
+
+    /// Member data, when the message originated in a guild
+    #[serde(default)]
+    pub member: Option<serde_json::Value>,
+
     /// The author of the message( not guaranteed to be a valid user)
     ///
     /// The author object follows the structure of the user object,
@@ -341,6 +349,8 @@ impl ChannelMessage {
     pub fn new(
         id: String,
         channel_id: String,
+        guild_id: Option<String>,
+        member: Option<serde_json::Value>,
         author: User,
         content: String,
         timestamp: String,
@@ -363,6 +373,8 @@ impl ChannelMessage {
         Self {
             id,
             channel_id,
+            guild_id,
+            member,
             author,
             content,
             timestamp,

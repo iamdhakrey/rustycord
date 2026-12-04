@@ -110,6 +110,22 @@ Supported option types include:
 
 Command receivers expose `Interaction::option("name")`, which returns the raw option data. IDs for user/channel/role-based options are provided by Discord in the interaction payload.
 
+## Restrict slash commands
+
+Implement `SlashCommand::restrictions` when a command should be limited to specific users, roles, channels, guild channels, or Discord permission bits:
+
+```rust,no_run
+use rustycord::utils::restrictions::CommandRestrictions;
+
+fn restrictions(&self) -> CommandRestrictions {
+    CommandRestrictions::builder()
+        .guild_only()
+        .allow_role("moderator-role-id")
+}
+```
+
+RustyCord checks this policy before executing the command and sends an ephemeral response on denial. See [Command Restrictions](command-restrictions.md) and the runnable [Slash Commands example](../examples/slash-commands.md).
+
 ## Respond manually
 
 Commands that need advanced response data can call the callback directly:

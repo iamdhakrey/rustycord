@@ -8,13 +8,7 @@ repo_name = "iamdhakrey/rustycord"
 repo_url = "https://github.com/iamdhakrey/rustycord"
 edit_uri = "edit/main/docs/"
 
-exclude_docs = """
-overrides/
-"""
 
-extra_css = [
-  "assets/stylesheets/extra.css",
-]
 
 nav = [
   { "Home" = "index.md" },
@@ -27,6 +21,7 @@ nav = [
     { "🔧 Bot Basics" = "user-guide/bot-basics.md" },
     { "⌨️ Prefix Commands" = "user-guide/prefix-commands.md" },
     { "⚡ Slash Commands" = "user-guide/slash-commands.md" },
+    { "🔐 Command Restrictions" = "user-guide/command-restrictions.md" },
     { "✉️ Messages and Moderation" = "user-guide/message-operations.md" },
     { "❗ Error Handling" = "user-guide/error-handling.md" },
     { "🔗 External Integrations" = "user-guide/integrations.md" },
@@ -37,6 +32,8 @@ nav = [
     { "🎨 Rich Embeds" = "examples/embeds.md" },
     { "📝 Logging Setup" = "examples/logging.md" },
     { "⌨️ Prefix Commands" = "examples/prefix-commands.md" },
+    { "🔐 Restricted Prefix Commands" = "examples/restricted-prefix-commands.md" },
+    { "⚡ Slash Commands" = "examples/slash-commands.md" },
   ] },
   { "📚 API Reference" = [
     { "🔌 Client" = "api/client.md" },
@@ -51,31 +48,6 @@ language = "en"
 custom_dir = "docs/overrides"
 logo = "images/rustycord-logo.png"
 favicon = "images/rustycord-favicon.png"
-features = [
-  "announce.dismiss",
-  "content.action.edit",
-  "content.action.view",
-  "content.code.annotate",
-  "content.code.copy",
-  "content.code.select",
-  "content.footnote.tooltips",
-  "content.tabs.link",
-  "content.tooltips",
-  "navigation.expand",
-  "navigation.footer",
-  "navigation.indexes",
-  "navigation.instant",
-  "navigation.instant.prefetch",
-  "navigation.instant.progress",
-  "navigation.path",
-  "navigation.sections",
-  "navigation.tabs",
-  "navigation.tabs.sticky",
-  "navigation.top",
-  "navigation.tracking",
-  "search.highlight",
-  "toc.follow",
-]
 
 [project.theme.font]
 text = "Inter"

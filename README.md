@@ -19,9 +19,9 @@ A modern, fast, and easy-to-use Discord bot library for Rust, designed with a fo
 - ✅ **Gateway connection** - Heartbeats, resumable sessions, and reconnect backoff
 - ✅ **Message operations** - Edit, delete, reply, reactions, embeds, and files
 - ✅ **Slash commands** - Registration and gateway interaction handling
-- ⚠️ **Advanced features** - Guild and member management available; voice remains unavailable
+- ✅ **Advanced features** - Guild, member management, and command restrictions available; voice remains unavailable
 - ❌ **Voice support** - Not available
-- ⚠️ **Comprehensive testing** - Unit coverage expanded; live Discord integration testing still recommended
+- ⚠️ **Comprehensive testing** - Unit coverage expanded and live Discord operations verified; production hardening still recommended
 - ❌ **Stable API** - Still changing
 
 **Use only for experimentation and learning. Not suitable for production bots.**
@@ -36,6 +36,7 @@ A modern, fast, and easy-to-use Discord bot library for Rust, designed with a fo
 - **Shard support**: Built-in sharding for large bots
 - **Modern**: Uses latest Rust features and best practices
 - **Rich Logging**: Comprehensive logging system with multiple levels and colored output
+- **Command Restrictions**: Shared user, role, channel, permission-bit, and guild-only policies for prefix and slash commands
 - **Developer-Friendly**: Extensive debug information and easy troubleshooting
 
 ## Quick Start 🚀

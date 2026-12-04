@@ -5,7 +5,10 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 use crate::message::ChannelMessage;
-use crate::utils::Args;
+use crate::utils::{
+    restrictions::{CommandInvocationContext, CommandRestrictions},
+    Args,
+};
 
 pub type PrefixCommandResult = Result<Option<String>, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -33,6 +36,10 @@ pub trait PrefixCommand: Send + Sync {
 
     fn aliases(&self) -> Vec<&str> {
         vec![]
+    }
+
+    fn restrictions(&self) -> CommandRestrictions {
+        CommandRestrictions::unrestricted()
     }
 }
 
@@ -133,6 +140,15 @@ impl PrefixListener {
 
         match commands.get(&resolved_name) {
             Some(command) => {
+                let restrictions = command.restrictions();
+                let access_context = CommandInvocationContext::from_channel_message(message);
+                if let Err(violation) = restrictions.check(&access_context) {
+                    warn!(
+                        "Denied command '{}' for user {}: {}",
+                        command_name, message.author.id, violation
+                    );
+                    return Ok(Some(violation.to_string()));
+                }
                 debug!(
                     "Executing command '{}' for user {} with args: {:?}",
                     command_name, message.author.id, args
@@ -281,8 +297,52 @@ impl PrefixCommand for EchoPrefixCommand {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+
+    use serde_json::json;
+
     use super::{PrefixCommand, PrefixCommandResult, PrefixListener};
     use crate::message::ChannelMessage;
+    use crate::utils::restrictions::CommandRestrictions;
+
+    fn guild_message(content: &str, roles: &[&str]) -> ChannelMessage {
+        serde_json::from_value(json!({
+            "id": "100",
+            "channel_id": "200",
+            "guild_id": "300",
+            "member": {
+                "roles": roles,
+                "permissions": "8"
+            },
+            "author": {
+                "id": "10",
+                "username": "tester",
+                "discriminator": "0",
+                "avatar": "hash",
+                "public_flags": 0
+            },
+            "content": content,
+            "timestamp": "2026-12-04T00:00:00Z",
+            "edited_timestamp": null,
+            "tts": false,
+            "mention_everyone": false,
+            "mentions": [],
+            "mention_roles": [],
+            "attachments": [],
+            "embeds": [],
+            "reactions": null,
+            "nonce": null,
+            "pinned": false,
+            "webhook_id": null,
+            "type": 0,
+            "activity": null,
+            "application": null
+        }))
+        .unwrap()
+    }
 
     struct DummyCommand;
 
@@ -327,5 +387,72 @@ mod tests {
 
         assert!(listener.list_commands().await.is_empty());
         assert!(listener.get_command_help("dummy-alias").await.is_none());
+    }
+
+    struct RestrictedCommand {
+        executions: Arc<AtomicUsize>,
+    }
+
+    #[async_trait::async_trait]
+    impl PrefixCommand for RestrictedCommand {
+        async fn execute(
+            &self,
+            _message: &ChannelMessage,
+            _args: Vec<&str>,
+        ) -> PrefixCommandResult {
+            self.executions.fetch_add(1, Ordering::SeqCst);
+            Ok(Some("executed".to_string()))
+        }
+
+        fn description(&self) -> &str {
+            "Restricted command"
+        }
+
+        fn restrictions(&self) -> CommandRestrictions {
+            CommandRestrictions::builder().allow_role("staff")
+        }
+    }
+
+    #[tokio::test]
+    async fn restricted_commands_do_not_execute_when_access_fails() {
+        let executions = Arc::new(AtomicUsize::new(0));
+        let listener = PrefixListener::new("!");
+        listener
+            .register_command(
+                "secure",
+                Box::new(RestrictedCommand {
+                    executions: executions.clone(),
+                }),
+            )
+            .await;
+        let message = guild_message("!secure", &[]);
+
+        let result = listener.handle_message(&message).await.unwrap();
+
+        assert_eq!(
+            result.as_deref(),
+            Some("This command requires an allowed role.")
+        );
+        assert_eq!(executions.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn restricted_commands_execute_when_access_succeeds() {
+        let executions = Arc::new(AtomicUsize::new(0));
+        let listener = PrefixListener::new("!");
+        listener
+            .register_command(
+                "secure-allowed",
+                Box::new(RestrictedCommand {
+                    executions: executions.clone(),
+                }),
+            )
+            .await;
+        let message = guild_message("!secure-allowed", &["staff"]);
+
+        let result = listener.handle_message(&message).await.unwrap();
+
+        assert_eq!(result.as_deref(), Some("executed"));
+        assert_eq!(executions.load(Ordering::SeqCst), 1);
     }
 }

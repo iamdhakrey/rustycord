@@ -26,7 +26,8 @@ A fast, lightweight, and feature-rich Discord bot library written in Rust.
     - ✅ HTTP rate limiting and gateway resume support
     - ⚠️ Advanced features under development
     - ❌ Voice support not available
-    - ❌ Comprehensive production testing needed
+    - ⚠️ Automated unit and live Discord verification expanded
+    - ❌ Comprehensive production hardening needed
 
 ## Overview
 
@@ -82,11 +83,14 @@ Ready to build your first Discord bot? Check out our [Getting Started Guide](get
 - [Message Handler](examples/message-handler.md) - Custom message handling
 - [Embeds](examples/embeds.md) - Rich embed messages
 - [Logging](examples/logging.md) - Comprehensive logging setup
+- [Restricted Prefix Commands](examples/restricted-prefix-commands.md) - Role-restricted command setup
+- [Slash Commands](examples/slash-commands.md) - Application commands with options and restrictions
 
 ## Documentation
 
 - [User Guide](user-guide/bot-basics.md) - Learn the fundamentals
 - [Slash Commands](user-guide/slash-commands.md) - Register and handle application commands
+- [Command Restrictions](user-guide/command-restrictions.md) - User, role, channel, and permission policies
 - [Messages and Moderation](user-guide/message-operations.md) - Replies, files, reactions, and guild controls
 - [API Reference](api/client.md) - Complete API documentation
 - [Examples](examples/basic-bot.md) - Working code examples

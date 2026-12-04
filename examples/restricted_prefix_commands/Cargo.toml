@@ -1,0 +1,10 @@
+[package]
+name = "restricted_prefix_commands"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rustycord = { path = "../.." }
+tokio = { version = "1.47.1", features = ["full"] }
+async-trait = "0.1"
+dotenv = "0.15"

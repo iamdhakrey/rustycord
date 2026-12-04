@@ -245,6 +245,23 @@ impl PrefixCommand for UserCommand {
 }
 ```
 
+## Command restrictions
+
+Restrict a command by implementing `PrefixCommand::restrictions`:
+
+```rust,no_run
+use rustycord::utils::restrictions::CommandRestrictions;
+
+fn restrictions(&self) -> CommandRestrictions {
+    CommandRestrictions::builder()
+        .guild_only()
+        .allow_role("moderator-role-id")
+        .allow_channel("bot-commands-channel-id")
+}
+```
+
+Prefix command policies fail closed when required guild, role, channel, or permission data is unavailable. Denied commands return an explanatory response without executing command logic. See the [Command Restrictions guide](command-restrictions.md) and the [restricted prefix example](../examples/restricted-prefix-commands.md).
+
 ## Complete Example
 
 See the [prefix commands example](../examples/prefix-commands.md) for a complete working bot that demonstrates all these features.
@@ -267,6 +284,7 @@ See the [prefix commands example](../examples/prefix-commands.md) for a complete
 - `execute(message: &ChannelMessage, args: Vec<&str>)` - Execute the command
 - `description()` - Get command description for help
 - `aliases()` - Get command aliases (optional)
+- `restrictions()` - Configure user, role, channel, and permission access policies (optional)
 
 ## Best Practices
 
@@ -291,9 +309,7 @@ The prefix system will log errors and continue processing other messages.
 ## Limitations
 
 - Commands are processed sequentially, not in parallel
-- Aliases are logged but not currently stored (feature limitation)
 - No built-in cooldown or rate limiting (implement in your command)
-- No built-in permission system (implement in your command)
 
 ## Migration from Simple Message Handlers
 

@@ -73,5 +73,8 @@ pub mod prelude {
     pub use crate::prefix::{
         EchoPrefixCommand, HelpCommand, PingCommand, PrefixCommand, PrefixListener,
     };
-    pub use crate::utils::{Args, CommandContext};
+    pub use crate::utils::{
+        restrictions::{CommandInvocationContext, CommandRestrictions, RestrictionViolation},
+        Args, CommandContext,
+    };
 }
