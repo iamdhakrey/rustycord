@@ -8,7 +8,6 @@ use rustycord::{
 };
 
 use async_trait::async_trait;
-use tokio;
 
 // Custom message handler example
 struct CustomHandler;

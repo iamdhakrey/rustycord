@@ -244,8 +244,8 @@ async fn setup_bot() -> Result<Bot, Box<dyn std::error::Error>> {
 ## Advanced Examples
 
 - [Embeds Example](embeds.md) - Rich embed responses
-- [Database Integration](../user-guide/database.md) - Persistent data storage
-- [API Integration](../user-guide/external-apis.md) - Calling external APIs
+- [Database Integration](../user-guide/integrations.md) - Persistent data storage
+- [API Integration](../user-guide/integrations.md) - Calling external APIs
 
 ## Testing
 

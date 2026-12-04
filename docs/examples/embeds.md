@@ -330,5 +330,5 @@ mod tests {
 ## Related Examples
 
 - [Message Handler Example](message-handler.md) - Using embeds in message handlers
-- [API Integration](../user-guide/external-apis.md) - Fetching data for embeds
+- [API Integration](../user-guide/integrations.md) - Fetching data for embeds
 - [User Guide](../user-guide/prefix-commands.md) - Command patterns with embeds

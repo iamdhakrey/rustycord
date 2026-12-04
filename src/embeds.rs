@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 /// Represent an embed in a message
 ///
 /// More: <https://discord.com/developers/docs/resources/message#embed-object>
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Embed {
     /// title of embed
     pub title: Option<String>,
@@ -52,7 +52,7 @@ pub struct Embed {
 /// power what is rendered. Embed types should be considered
 /// deprecated and might be removed in a future API version.
 #[allow(non_camel_case_types)]
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum EmbedType {
     /// generic embed rendered from embed attributes
     rich,
@@ -76,7 +76,7 @@ pub enum EmbedType {
 /// Represent an embed footer
 ///
 /// More: <https://discord.com/developers/docs/resources/message#embed-object-embed-footer-structure>
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct EmbedFooter {
     /// footer text
     pub text: String,
@@ -91,7 +91,7 @@ pub struct EmbedFooter {
 /// Represent an embed image
 ///
 /// More: <https://discord.com/developers/docs/resources/message#embed-object-embed-image-structure>
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 
 pub struct EmbedImage {
     /// source url of image (only supports http(s) and attachments)
@@ -110,7 +110,7 @@ pub struct EmbedImage {
 /// Represent an embed thumbnail
 ///
 /// More: <https://discord.com/developers/docs/resources/message#embed-object-embed-thumbnail-structure>
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct EmbedThumbnail {
     /// source url of thumbnail (only supports http(s) and attachments)
     pub url: Option<String>,
@@ -128,7 +128,7 @@ pub struct EmbedThumbnail {
 /// Represent an embed video
 ///
 /// More: <https://discord.com/developers/docs/resources/message#embed-object-embed-video-structure>
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct EmbedVideo {
     /// source url of video
     pub url: Option<String>,
@@ -146,7 +146,7 @@ pub struct EmbedVideo {
 /// Represent an embed provider
 ///
 /// More: <https://discord.com/developers/docs/resources/message#embed-object-embed-provider-structure>
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct EmbedProvider {
     /// name of provider
     pub name: Option<String>,
@@ -158,7 +158,7 @@ pub struct EmbedProvider {
 /// Represent an embed author
 ///
 /// More: <https://discord.com/developers/docs/resources/message#embed-object-embed-author-structure>
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct EmbedAuthor {
     /// name of author
     pub name: Option<String>,
@@ -176,7 +176,7 @@ pub struct EmbedAuthor {
 /// Represent an embed field
 ///
 /// More: <https://discord.com/developers/docs/resources/message#embed-object-embed-field-structure>
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct EmbedField {
     /// name of the field
     pub name: String,
@@ -187,6 +187,9 @@ pub struct EmbedField {
     /// whether or not this field should display inline
     pub inline: Option<bool>,
 }
+
+/// Fluent alias retained for consumers building an embed through chained methods.
+pub type EmbedBuilder = Embed;
 
 impl Embed {
     /// Create a new embed with default values
@@ -206,6 +209,11 @@ impl Embed {
             author: None,
             fields: None,
         }
+    }
+
+    /// Finish a fluent builder chain.
+    pub fn build(self) -> Self {
+        self
     }
 
     /// Set the title of the embed
@@ -274,6 +282,18 @@ impl Embed {
         self
     }
 
+    /// Add multiple fields while preserving builder fluency.
+    pub fn fields(mut self, fields: impl IntoIterator<Item = EmbedField>) -> Self {
+        let target = self.fields.get_or_insert_with(Vec::new);
+        target.extend(fields);
+        self
+    }
+
+    /// Add a typed field using string conversion.
+    pub fn parsed_field(self, name: &str, value: impl std::fmt::Display, inline: bool) -> Self {
+        self.field(name, &value.to_string(), inline)
+    }
+
     /// Set the image of the embed
     pub fn image(mut self, url: &str) -> Self {
         self.image = Some(EmbedImage {
@@ -281,6 +301,23 @@ impl Embed {
             proxy_url: None,
             height: None,
             width: None,
+        });
+        self
+    }
+
+    /// Set an image with an optional proxy URL and explicit size.
+    pub fn sized_image(
+        mut self,
+        url: &str,
+        proxy_url: Option<&str>,
+        height: Option<i32>,
+        width: Option<i32>,
+    ) -> Self {
+        self.image = Some(EmbedImage {
+            url: Some(url.to_string()),
+            proxy_url: proxy_url.map(ToOwned::to_owned),
+            height,
+            width,
         });
         self
     }
@@ -295,10 +332,72 @@ impl Embed {
         });
         self
     }
+
+    /// Set a thumbnail with an optional proxy URL and explicit size.
+    pub fn sized_thumbnail(
+        mut self,
+        url: &str,
+        proxy_url: Option<&str>,
+        height: Option<i32>,
+        width: Option<i32>,
+    ) -> Self {
+        self.thumbnail = Some(EmbedThumbnail {
+            url: Some(url.to_string()),
+            proxy_url: proxy_url.map(ToOwned::to_owned),
+            height,
+            width,
+        });
+        self
+    }
 }
 
 impl Default for Embed {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Embed, EmbedBuilder, EmbedField};
+
+    #[test]
+    fn builder_supports_fields_and_sized_media() {
+        let embed = EmbedBuilder::new()
+            .title("Deployment")
+            .description("API is online")
+            .fields(vec![
+                EmbedField {
+                    name: "Version".to_string(),
+                    value: "1.2".to_string(),
+                    inline: Some(true),
+                },
+                EmbedField {
+                    name: "Region".to_string(),
+                    value: "us-east".to_string(),
+                    inline: Some(true),
+                },
+            ])
+            .parsed_field("Attempts", 2, false)
+            .sized_image(
+                "https://example.com/image.png",
+                Some("https://proxy.example.com/image.png"),
+                Some(128),
+                Some(256),
+            )
+            .sized_thumbnail("https://example.com/thumb.png", None, Some(32), Some(32))
+            .build();
+
+        assert_eq!(embed.fields.as_ref().unwrap().len(), 3);
+        assert_eq!(embed.image.unwrap().width, Some(256));
+        assert_eq!(embed.thumbnail.unwrap().height, Some(32));
+    }
+
+    #[test]
+    fn embeds_are_cloneable_for_retryable_sends() {
+        let embed = Embed::new().field("Status", "ok", false);
+        let cloned = embed.clone();
+        let value = serde_json::to_value(cloned).unwrap();
+        assert_eq!(value["fields"][0]["name"], "Status");
     }
 }

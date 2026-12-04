@@ -1,4 +1,7 @@
-use std::{process::exit, time::Instant};
+use std::{
+    process::exit,
+    time::{Duration, Instant},
+};
 
 const GATEWAY_VERSION: i8 = 10;
 const GATEWAY_BASE_URL: &str = "wss://gateway.discord.gg/";
@@ -17,15 +20,6 @@ use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, Web
 
 #[derive(Debug, Deserialize, Serialize)]
 pub enum WebSocketReceiveData {}
-
-/// Receive Message from the gateway
-/// <https://discord.com/developers/docs/topics/gateway-events#receive-events>
-///
-#[derive(Serialize, Deserialize, Debug)]
-pub struct ReceiveMessageOpcode {
-    /// The event type.
-    op: i8,
-}
 
 /// Identifies the client to the gateway.
 /// <https://discord.com/developers/docs/topics/gateway-events#identify-identify-connection-properties>
@@ -91,11 +85,10 @@ pub struct PresenceUpdate {
 /// The activity object that the user is doing.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
-
 pub enum WebSocketMessageData {
     /// the heartbeat interval that the client should heartbeat to.
     /// <https://discord.com/developers/docs/topics/gateway-events#heartbeat/>
-    Heartbeat(u64),
+    Heartbeat(Option<i64>),
 
     /// Used to trigger the initial handshake with the gateway.
     /// <https://discord.com/developers/docs/topics/gateway-events#identify-identify-structure>
@@ -122,6 +115,13 @@ pub enum WebSocketMessageData {
 
         /// Presence structure for initial presence information.
         presence: Option<PresenceUpdate>,
+    },
+
+    /// Sent by the client to resume a previously established gateway session.
+    Resume {
+        token: String,
+        session_id: String,
+        seq: i64,
     },
 
     /// Sent by the client to indicate a presence or status update.
@@ -163,9 +163,8 @@ impl DiscordWebSocket {
     /// All gateway events in Discord are tagged with an opcode that denotes the payload type.
     /// Your connection to our gateway may also sometimes close. When it does, you will
     /// receive a close code that tells you what happened.
-    /// https://discord.com/developers/docs/topics/opcodes-and-status-codes#gateway-gateway-opcodes
+    /// Reference: https://discord.com/developers/docs/topics/opcodes-and-status-codes#gateway-gateway-opcodes
     ///
-
     /// An event was dispatched.
     /// Client Action: Receive only
     const DISPATCH: u8 = 0;
@@ -215,26 +214,41 @@ impl DiscordWebSocket {
     /// # Arguments
     ///
     /// * `client` - the client to connect to the gateway
-    pub(crate) async fn connect(shard_id: usize) -> Self {
-        let gateway_url = format!("{}?v={}&encoding=json", GATEWAY_BASE_URL, GATEWAY_VERSION);
-        // let (ws_stream, _) = connect_async(gateway_url).await.unwrap();
+    pub(crate) async fn connect_with_url(
+        shard_id: usize,
+        gateway_url: &str,
+    ) -> Result<Self, String> {
         match connect_async(gateway_url).await {
             Ok((ws_stream, _)) => {
                 log::info!("🔌 {} -> Connected to The Discord", shard_id);
-                Self(ws_stream)
+                Ok(Self(ws_stream))
             }
-            Err(err) => {
-                log::error!("Shard {} -> Got Error Message {}", shard_id, err);
+            Err(err) => Err(format!(
+                "Shard {} failed to connect to Discord gateway: {}",
+                shard_id, err
+            )),
+        }
+    }
+
+    pub(crate) async fn connect(shard_id: usize) -> Self {
+        let gateway_url = format!("{}?v={}&encoding=json", GATEWAY_BASE_URL, GATEWAY_VERSION);
+        match Self::connect_with_url(shard_id, &gateway_url).await {
+            Ok(socket) => socket,
+            Err(error) => {
+                log::error!("Shard {} initial gateway failure: {}", shard_id, error);
                 exit(2)
             }
         }
-        // Self(ws_stream)
     }
 
     /// receive message from the gateway in json format
     pub async fn recv(&mut self) -> Result<(Option<ReceiveEvent>, bool), String> {
         log::trace!("🔄 Waiting for message from Discord gateway...");
-        let message = self.0.next().await.unwrap().unwrap();
+        let message = match self.0.next().await {
+            Some(Ok(message)) => message,
+            Some(Err(err)) => return Err(format!("Gateway receive error: {}", err)),
+            None => return Err("Gateway stream ended".to_string()),
+        };
         let message = match message {
             Message::Text(text) => {
                 log::trace!(
@@ -251,8 +265,12 @@ impl DiscordWebSocket {
                 String::from_utf8_lossy(&data).to_string()
             }
             Message::Close(close_frame) => {
+                let code = close_frame
+                    .as_ref()
+                    .map(|frame| u16::from(frame.code))
+                    .unwrap_or(1005);
                 log::warn!("🔒 Received close frame from gateway: {:?}", close_frame);
-                return Err("Connection closed by Discord".to_string());
+                return Err(format!("Connection closed by Discord with code {}", code));
             }
             _ => {
                 log::debug!("📥 Received non-text message from gateway");
@@ -264,18 +282,25 @@ impl DiscordWebSocket {
         }
 
         log::trace!("🔍 Parsing gateway message...");
-        let _opcode = from_str::<ReceiveMessageOpcode>(message.as_str()).unwrap();
+        let parsed = match from_str::<DiscordReceiveEvent>(message.as_str()) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                return Err(format!("Failed to parse gateway payload: {}", error));
+            }
+        };
+        let event_name = parsed
+            .t
+            .unwrap_or(crate::gateway::response::GatewayReceiveEventName::Unknown);
+        let op = DiscordOpCode::from(parsed.op);
 
-        let r_event = from_str::<DiscordReceiveEvent>(message.as_str()).unwrap();
-
-        log::debug!("📨 Gateway event: {:?} (op: {})", r_event.t, _opcode.op);
+        log::debug!("📨 Gateway event: {:?} (op: {:?})", event_name, op);
 
         // change discord event to rustycord event
         let r_event = ReceiveEvent {
-            t: r_event.t,
-            s: r_event.s,
-            op: DiscordOpCode::from(_opcode.op),
-            d: r_event.d,
+            t: event_name,
+            s: parsed.s,
+            op,
+            d: parsed.d,
         };
 
         Ok((Some(r_event), true))
@@ -293,7 +318,7 @@ impl DiscordWebSocket {
     /// use rustycord::gateway::gateway::WebSocketMessageData;
     ///
     /// // Example of creating message data for heartbeat
-    /// let heartbeat_data = WebSocketMessageData::Heartbeat(251);
+    /// let heartbeat_data = WebSocketMessageData::Heartbeat(Some(251));
     /// println!("Created heartbeat message data: {:?}", heartbeat_data);
     /// ```
     pub async fn send_json(&mut self, message: WebSocketMessage) -> bool {
@@ -308,12 +333,12 @@ impl DiscordWebSocket {
         }
     }
 
-    /// send heartbeat to the gateway every 5 seconds
-    pub async fn send_heartbeat(&mut self) -> bool {
+    /// send heartbeat to the gateway using the last received gateway sequence
+    pub async fn send_heartbeat(&mut self, last_sequence: Option<i64>) -> bool {
         log::debug!("💓 Sending heartbeat to Discord gateway");
         let heartbeat = WebSocketMessage {
             op: Self::HEARTBEAT,
-            d: WebSocketMessageData::Heartbeat(251),
+            d: WebSocketMessageData::Heartbeat(last_sequence),
         };
         let result = self.send_json(heartbeat).await;
         if result {
@@ -331,8 +356,7 @@ impl DiscordWebSocket {
     /// * `token` - the token of the bot
     /// * `compress` - whether the connection supports compression of packets
     /// * `large_threshold` - Value between 50 and 250, total number of members
-    ///              where the gateway will stop sending offline members in
-    ///             the guild member list (default 50)
+    ///   where the gateway will stop sending offline members in the guild member list (default 50)
     /// * `shard` - used for Guild Sharding. A list of two integers, [shard_id, num_shards].
     /// * `presence` - presence structure for initial presence information
     pub async fn send_identify(
@@ -378,7 +402,7 @@ impl DiscordWebSocket {
                     browser: "rustycord".to_string(),
                     device: "rustycord".to_string(),
                 },
-                compress: compress,
+                compress,
                 large_threshold: large_threshold.unwrap_or(50),
                 shard: Some(shr),
                 presence: Some(pre),
@@ -403,7 +427,7 @@ impl DiscordWebSocket {
             op: Self::PRESENCE_UPDATE,
             d: WebSocketMessageData::PresenceUpdate(PresenceUpdate {
                 since: now,
-                activities: activities,
+                activities,
                 status: "online".to_string(),
                 afk: false,
             }),
@@ -412,26 +436,40 @@ impl DiscordWebSocket {
         self.send_json(presence).await;
     }
 
-    async fn resume(&mut self) {
+    async fn send_resume(&mut self, token: &str, session_id: &str, sequence: i64) -> bool {
         let resume = WebSocketMessage {
             op: Self::RESUME,
-            d: WebSocketMessageData::Heartbeat(251),
+            d: WebSocketMessageData::Resume {
+                token: token.to_string(),
+                session_id: session_id.to_string(),
+                seq: sequence,
+            },
         };
-        self.send_json(resume).await;
+        self.send_json(resume).await
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectionControl {
+    Continue,
+    Reconnect,
+    Fatal,
 }
 
 pub struct Manager {
     pub ws: DiscordWebSocket,
     last_heartbeat: Option<Instant>,
     last_heartbeat_ack: Option<Instant>,
-    heartbeat_interval: Option<i8>,
+    heartbeat_interval: Option<u64>,
 
     pub token: String,
     pub intents: i32,
     shard_id: usize,
     pub total_shards: usize,
     pub client: Option<Client>,
+    session_id: Option<String>,
+    last_sequence: Option<i64>,
+    resume_gateway_base: Option<String>,
 }
 
 impl Manager {
@@ -439,17 +477,19 @@ impl Manager {
         let ws = DiscordWebSocket::connect(shard_id).await;
         let last_heartbeat = None;
         let last_heartbeat_ack = None;
-        let heartbeat_interval = 0;
         Self {
             ws,
             last_heartbeat,
             last_heartbeat_ack,
-            heartbeat_interval: Some(heartbeat_interval),
+            heartbeat_interval: None,
             token,
             intents,
             shard_id,
             total_shards,
             client: None,
+            session_id: None,
+            last_sequence: None,
+            resume_gateway_base: None,
         }
     }
 
@@ -457,52 +497,46 @@ impl Manager {
         self.client = Some(client);
     }
 
-    /// return false if heartbeat is not required to send to the gateway
-    ///
-    /// True - where heartbeat is required to send to the gateway
-    /// True - where heartbeat interval is not set or last heartbeat ack is more than 15 seconds ago
-    /// True - where last heartbeat is less than 5 seconds ago
-    ///
-    /// False - where last heartbeat is more than 5 seconds ago
-    /// False - where heartbeat interval is set and last heartbeat ack is less than 15 seconds ago
-    ///
-    pub async fn is_required_heartbeat(&mut self) -> bool {
-        if self.heartbeat_interval.is_none() {
-            log::debug!("Need to send heartbeat");
-            return true;
-        }
-        if self.last_heartbeat_ack.is_none() {
-            log::debug!("Need to send heartbeat");
-            return true;
-        }
-        if self.last_heartbeat.is_none() {
-            log::debug!("Need to send heartbeat");
-            return true;
-        }
-        if self.last_heartbeat.unwrap().elapsed().as_secs() < 5 {
-            log::debug!("NO Need to send heartbeat");
+    /// Send a heartbeat when it is due using the milliseconds interval from the gateway.
+    /// Returns `true` when a missed heartbeat acknowledgement makes the session stale.
+    pub async fn handle_heartbeat(&mut self) -> bool {
+        let Some(interval_ms) = self.heartbeat_interval else {
             return false;
+        };
+        let interval = Duration::from_millis(interval_ms);
+        let now = Instant::now();
+
+        if let Some(sent) = self.last_heartbeat {
+            let acknowledged = self
+                .last_heartbeat_ack
+                .map(|acknowledged| acknowledged >= sent)
+                .unwrap_or(false);
+            if !acknowledged && sent.elapsed() >= interval {
+                log::warn!(
+                    "Shard {} did not receive a heartbeat acknowledgement within the gateway interval",
+                    self.shard_id
+                );
+                return true;
+            }
         }
-        if self.last_heartbeat_ack.unwrap().elapsed().as_secs() > 15 {
-            log::debug!("Need to send heartbeat");
-            return true;
+
+        let due = self
+            .last_heartbeat
+            .map(|instant| instant.elapsed() >= interval)
+            .unwrap_or(true);
+        if due {
+            log::trace!(
+                "Shard {} sending heartbeat at sequence {:?}",
+                self.shard_id,
+                self.last_sequence
+            );
+            self.ws.send_heartbeat(self.last_sequence).await;
+            self.last_heartbeat = Some(now);
         }
-        if self.last_heartbeat.unwrap().elapsed().as_secs() > 5 {
-            log::debug!("Need to send heartbeat");
-            return true;
-        }
-        log::debug!("Need to send heartbeat");
-        true
+        false
     }
 
-    pub async fn handle_heartbeat(&mut self) {
-        if self.is_required_heartbeat().await {
-            self.ws.send_heartbeat().await;
-            self.last_heartbeat = Some(Instant::now());
-        }
-    }
-
-    pub async fn handle_event(&mut self) {
+    pub async fn handle_event(&mut self) -> ConnectionControl {
         match self.ws.recv().await {
             Ok((Some(event), _)) => {
                 log::debug!(
@@ -511,21 +545,230 @@ impl Manager {
                     event.t,
                     event.op
                 );
-                let event_clone = event.clone();
-                if DiscordOpCode::from(event_clone.op) == DiscordOpCode::HeartbeatAck {
-                    self.last_heartbeat_ack = Some(Instant::now())
-                } else {
-                    self.dispatch(event_clone).await
+
+                if let Some(sequence) = event.s {
+                    self.last_sequence = Some(sequence);
+                }
+
+                match event.op {
+                    DiscordOpCode::HeartbeatAck => {
+                        self.last_heartbeat_ack = Some(Instant::now());
+                        ConnectionControl::Continue
+                    }
+                    DiscordOpCode::Reconnect => {
+                        log::info!(
+                            "🔁 Shard {} received gateway reconnect request",
+                            self.shard_id
+                        );
+                        ConnectionControl::Reconnect
+                    }
+                    DiscordOpCode::InvalidSession => {
+                        let resumable = event
+                            .d
+                            .as_ref()
+                            .and_then(|value| value.as_bool())
+                            .unwrap_or(false);
+                        log::warn!(
+                            "🔁 Shard {} received invalid session (resumable: {})",
+                            self.shard_id,
+                            resumable
+                        );
+                        if resumable {
+                            ConnectionControl::Reconnect
+                        } else {
+                            self.clear_session();
+                            ConnectionControl::Reconnect
+                        }
+                    }
+                    DiscordOpCode::Hello => {
+                        if let Some(interval) = event
+                            .d
+                            .as_ref()
+                            .and_then(|data| data.get("heartbeat_interval"))
+                            .and_then(|interval| interval.as_u64())
+                        {
+                            self.heartbeat_interval = Some(interval);
+                        }
+                        ConnectionControl::Continue
+                    }
+                    DiscordOpCode::Dispatch => {
+                        if event.t == crate::gateway::response::GatewayReceiveEventName::READY {
+                            if let Some(data) = event.d.as_ref() {
+                                self.session_id = data
+                                    .get("session_id")
+                                    .and_then(|value| value.as_str())
+                                    .map(ToOwned::to_owned);
+                                self.resume_gateway_base = data
+                                    .get("resume_gateway_base")
+                                    .and_then(|value| value.as_str())
+                                    .map(ToOwned::to_owned);
+                            }
+                        }
+                        if event.t == crate::gateway::response::GatewayReceiveEventName::RESUMED {
+                            log::info!("✅ Shard {} resumed its gateway session", self.shard_id);
+                        }
+                        self.dispatch(event.clone()).await;
+                        ConnectionControl::Continue
+                    }
+                    _ => {
+                        self.dispatch(event.clone()).await;
+                        ConnectionControl::Continue
+                    }
                 }
             }
             Ok((None, _)) => {
                 log::warn!("Shard {} received None event", self.shard_id);
+                ConnectionControl::Continue
             }
             Err(err) => {
                 log::error!("Shard {} error receiving event: {:?}", self.shard_id, err);
+                if ["4004", "4010", "4011", "4012", "4013"]
+                    .iter()
+                    .any(|code| err.contains(code))
+                {
+                    self.clear_session();
+                }
+                ConnectionControl::Reconnect
             }
         }
     }
+    fn clear_session(&mut self) {
+        self.session_id = None;
+        self.last_sequence = None;
+        self.resume_gateway_base = None;
+    }
+
+    fn can_resume(&self) -> bool {
+        self.session_id.is_some() && self.last_sequence.is_some()
+    }
+
+    fn reconnect_delay(attempt: u64) -> Duration {
+        let capped_attempt = attempt.min(6);
+        let base_delay = Duration::from_millis(500 * 2_u64.pow(capped_attempt as u32))
+            .min(Duration::from_secs(60));
+        let jitter = Duration::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.subsec_millis() as u64)
+                .unwrap_or_default()
+                % 500,
+        );
+        base_delay + jitter
+    }
+
+    fn gateway_connection_url(resume_gateway_base: Option<&str>) -> String {
+        match resume_gateway_base {
+            Some(gateway_base) => format!(
+                "{}/?v={}&encoding=json",
+                gateway_base.trim_end_matches('/'),
+                GATEWAY_VERSION
+            ),
+            None => format!("{}?v={}&encoding=json", GATEWAY_BASE_URL, GATEWAY_VERSION),
+        }
+    }
+
+    async fn reconnect_websocket(&mut self, attempt: u64) {
+        let first_delay = Self::reconnect_delay(attempt);
+        log::warn!(
+            "🔁 Shard {} reconnecting in {:.3}s (attempt {})",
+            self.shard_id,
+            first_delay.as_secs_f64(),
+            attempt
+        );
+        tokio::time::sleep(first_delay).await;
+
+        let gateway_url = Self::gateway_connection_url(self.resume_gateway_base.as_deref());
+
+        let mut connect_attempt = 0_u64;
+        loop {
+            match DiscordWebSocket::connect_with_url(self.shard_id, &gateway_url).await {
+                Ok(socket) => {
+                    self.ws = socket;
+                    break;
+                }
+                Err(error) => {
+                    connect_attempt += 1;
+                    let retry_delay = Self::reconnect_delay(attempt + connect_attempt);
+                    log::warn!(
+                        "Shard {} reconnect attempt failed: {}. Retrying in {:.3}s",
+                        self.shard_id,
+                        error,
+                        retry_delay.as_secs_f64()
+                    );
+                    tokio::time::sleep(retry_delay).await;
+                }
+            }
+        }
+
+        self.last_heartbeat = None;
+        self.last_heartbeat_ack = None;
+        self.heartbeat_interval = None;
+    }
+
+    /// Send an identify or resume payload, depending on stored gateway session state.
+    async fn authenticate(&mut self, presence: Option<PresenceUpdate>) {
+        if self.can_resume() {
+            let (session_id, sequence) = match (self.session_id.clone(), self.last_sequence) {
+                (Some(session_id), Some(sequence)) => (session_id, sequence),
+                _ => return,
+            };
+            log::info!(
+                "♻️ Shard {} resuming session {} at sequence {}",
+                self.shard_id,
+                session_id,
+                sequence
+            );
+            self.ws
+                .send_resume(&self.token, &session_id, sequence)
+                .await;
+        } else {
+            self.send_identify(
+                self.token.clone(),
+                self.intents,
+                false,
+                Some(50),
+                Some(vec![self.shard_id as i32, self.total_shards as i32]),
+                presence,
+            )
+            .await;
+        }
+    }
+
+    /// Run the shard until the task is cancelled, reconnecting and resuming when Discord asks.
+    pub async fn run(&mut self, presence: Option<PresenceUpdate>) {
+        self.authenticate(presence.clone()).await;
+        let mut reconnect_attempt = 0_u64;
+
+        loop {
+            if self.handle_heartbeat().await {
+                reconnect_attempt += 1;
+                self.reconnect_websocket(reconnect_attempt).await;
+                self.authenticate(presence.clone()).await;
+                continue;
+            }
+            let control =
+                match tokio::time::timeout(Duration::from_secs(5), self.handle_event()).await {
+                    Ok(control) => control,
+                    Err(_) => ConnectionControl::Continue,
+                };
+
+            match control {
+                ConnectionControl::Continue => {
+                    reconnect_attempt = 0;
+                }
+                ConnectionControl::Reconnect => {
+                    reconnect_attempt += 1;
+                    self.reconnect_websocket(reconnect_attempt).await;
+                    self.authenticate(presence.clone()).await;
+                }
+                ConnectionControl::Fatal => {
+                    log::error!("🔴 Shard {} received a fatal gateway state", self.shard_id);
+                    return;
+                }
+            }
+        }
+    }
+
     /// Dispatch events to handlers
     async fn dispatch(&self, event: ReceiveEvent) {
         if let Some(client) = &self.client {
@@ -596,5 +839,64 @@ impl Manager {
             self.shard_id
         );
         self.ws.send_json(identify).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Manager, WebSocketMessage, WebSocketMessageData};
+
+    #[test]
+    fn resume_payload_preserves_session_and_sequence() {
+        let payload = WebSocketMessage {
+            op: 6,
+            d: WebSocketMessageData::Resume {
+                token: "session-auth".to_string(),
+                session_id: "session-123".to_string(),
+                seq: 456,
+            },
+        };
+        let value = serde_json::to_value(payload).unwrap();
+        assert_eq!(value["op"], 6);
+        assert_eq!(value["d"]["session_id"], "session-123");
+        assert_eq!(value["d"]["seq"], 456);
+    }
+
+    #[test]
+    fn heartbeat_payload_supports_known_and_null_sequences() {
+        let known = serde_json::to_value(WebSocketMessage {
+            op: 1,
+            d: WebSocketMessageData::Heartbeat(Some(42)),
+        })
+        .unwrap();
+        assert_eq!(known["d"], 42);
+
+        let unknown = serde_json::to_value(WebSocketMessage {
+            op: 1,
+            d: WebSocketMessageData::Heartbeat(None),
+        })
+        .unwrap();
+        assert!(unknown["d"].is_null());
+    }
+
+    #[test]
+    fn reconnect_adds_gateway_parameters_to_resume_urls() {
+        assert_eq!(
+            Manager::gateway_connection_url(Some("wss://gateway-us-east1-b.discord.gg/")),
+            "wss://gateway-us-east1-b.discord.gg/?v=10&encoding=json"
+        );
+        assert_eq!(
+            Manager::gateway_connection_url(None),
+            "wss://gateway.discord.gg/?v=10&encoding=json"
+        );
+    }
+
+    #[test]
+    fn reconnect_delay_uses_backoff_within_jitter_bounds() {
+        let first = Manager::reconnect_delay(0);
+        assert!((500..1_000).contains(&first.as_millis()));
+
+        let sixth = Manager::reconnect_delay(6);
+        assert!((32_000..32_500).contains(&sixth.as_millis()));
     }
 }

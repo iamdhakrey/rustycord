@@ -126,11 +126,16 @@ nav:
   - "📖 User Guide":
     - "🔧 Bot Basics": user-guide/bot-basics.md
     - "⌨️ Prefix Commands": user-guide/prefix-commands.md
+    - "⚡ Slash Commands": user-guide/slash-commands.md
+    - "✉️ Messages and Moderation": user-guide/message-operations.md
+    - "❗ Error Handling": user-guide/error-handling.md
+    - "🔗 External Integrations": user-guide/integrations.md
   - "💡 Examples":
     - "🎯 Basic Bot": examples/basic-bot.md
     - "📨 Message Handlers": examples/message-handler.md
     - "🎨 Rich Embeds": examples/embeds.md
     - "📝 Logging Setup": examples/logging.md
+    - "⌨️ Prefix Commands": examples/prefix-commands.md
   - "📚 API Reference":
     - "🔌 Client": api/client.md
   - "🎨 Brand Assets": assets.md

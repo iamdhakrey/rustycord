@@ -296,17 +296,17 @@ Error: Missing Access
 
 Now that you have a working bot:
 
-1. **Add More Commands** - Follow the [prefix commands guide](../user-guide/prefix-commands.md)
-2. **Add Rich Embeds** - Learn about [embed messages](../user-guide/embeds.md)
-3. **Handle Events** - Explore [event handling](../user-guide/events.md)
-4. **Deploy Your Bot** - Check out [deployment options](../deployment/hosting.md)
+1. **Add More Commands** - Follow the [prefix commands guide](../user-guide/prefix-commands.md) or see the [complete prefix example](../examples/prefix-commands.md)
+2. **Add Rich Embeds** - Learn about [embed messages](../examples/embeds.md)
+3. **Handle Events** - Explore [event handling](../user-guide/message-operations.md)
+4. **Deploy Your Bot** - Check out [deployment options](https://discord.com/developers/docs/hosting/overview)
 
 ## Complete Example Repository
 
-You can find complete working examples in the [examples directory](../examples/) of the rustycord repository.
+You can find complete working examples in the [examples directory](https://github.com/iamdhakrey/rustycord/tree/main/examples) of the rustycord repository.
 
 ## Getting Help
 
 - Check the [troubleshooting guide](../troubleshooting.md)
-- Browse [API documentation](../api/)
+- Browse [API documentation](../api/client.md)
 - Ask questions in [GitHub Discussions](https://github.com/iamdhakrey/rustycord/discussions)
