@@ -38,7 +38,7 @@ cargo fmt --all -- --check
 cargo check --all-features --all-targets
 cargo test --all-features --all-targets
 cargo clippy --all-features --all-targets -- -D warnings
-mkdocs build --strict
+zensical build --strict
 ```
 
 These commands verify formatting, compilation, unit behavior, lint posture, and documentation links.

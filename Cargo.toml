@@ -1,6 +1,6 @@
 [package]
 name = "rustycord"
-version = "0.1.5"
+version = "0.2.0"
 edition = "2021"
 description = "A fast, lightweight, and feature-rich Discord bot library written in Rust."
 license = "MIT"
@@ -9,6 +9,17 @@ documentation = "https://rustycord.iamdhakrey.dev"
 keywords = ["discord", "bot", "api", "async", "development"]
 categories = ["api-bindings", "asynchronous", "development-tools"]
 readme = "README.md"
+exclude = [
+    "site/",
+    ".cache/",
+    "docs/",
+    "zensical.toml",
+    "docs-warning.html",
+    "scripts/",
+    ".github/",
+    ".vscode/",
+    "*.bak",
+]
 
 [dependencies]
 async-trait = "0.1"

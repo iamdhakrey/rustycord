@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-04
+
+### ✨ Features
+- feat: add HTTP per-resource rate limiting (`X-RateLimit-*` and `Retry-After` handling with proactive waits)
+- feat: add Discord Gateway session resume, reconnect backoff with jitter, and per-shard restart support
+- feat: add slash command registration, option builders, interaction dispatch, callback responses, and global/guild command deletion
+- feat: expand message operations (editing, deletion, replies, reactions, multipart file attachments, and enhanced embeds)
+- feat: add guild, channel, role, and member management endpoints (kick, ban, timeout, role assignment) with typed models
+- feat: enhance prefix command framework with aliases, unregistration, and argument parsing (`Args`, `CommandContext`)
+- feat: add unit test suite for embeds, gateway payloads, HTTP rate limits, interactions, models, prefix commands, and args
+
+### 📚 Documentation & Tooling
+- docs: migrate documentation from MkDocs Material to Zensical `modern` theme
+- docs: add guides for slash commands, message operations, error handling, external integrations, and prefix command examples
+- chore: update `Makefile` for Zensical docs build/serve/deploy workflows and bump dependencies
+
 ## [0.1.5] - 2025-07-21
 
 ### 📝 Other Changes

@@ -129,6 +129,7 @@ update_cargo_version() {
     
     # Update version in Cargo.toml
     sed -i "s/^version = \".*\"/version = \"$new_version\"/" "$CARGO_TOML_PATH"
+    rm -f "$CARGO_TOML_PATH.bak"
     
     log_success "Updated Cargo.toml version to $new_version"
 }
@@ -251,6 +252,7 @@ EOF
     
     # Replace the original file
     mv "$temp_file" "$CHANGELOG_PATH"
+    rm -f "$CHANGELOG_PATH.bak"
     
     log_success "Updated CHANGELOG.md with version $version"
 }

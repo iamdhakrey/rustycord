@@ -316,6 +316,6 @@ This project is licensed under the MIT License. See the [LICENSE](LICENSE) file 
 
 ---
 
-**Last Updated:** July 21, 2025
-**Current Version:** 0.1.0-dev
-**Next Milestone:** Core Stability Features (Rate Limiting & Connection Management) 🚨
+**Last Updated:** December 4, 2026
+**Current Version:** 0.2.0
+**Next Milestone:** Command Permissions, Threading & Integration Testing 🚀

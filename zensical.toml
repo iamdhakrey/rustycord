@@ -1,0 +1,176 @@
+[project]
+site_name = "RustyCord"
+site_description = "A modern, fast, and easy-to-use Discord bot library for Rust - DEVELOPMENT VERSION - NOT PRODUCTION READY"
+site_author = "Hrithik Dhakrey"
+site_url = "https://rustycord.iamdhakrey.dev"
+
+repo_name = "iamdhakrey/rustycord"
+repo_url = "https://github.com/iamdhakrey/rustycord"
+edit_uri = "edit/main/docs/"
+
+exclude_docs = """
+overrides/
+"""
+
+extra_css = [
+  "assets/stylesheets/extra.css",
+]
+
+nav = [
+  { "Home" = "index.md" },
+  { "📊 Development Status" = "development-status.md" },
+  { "🚀 Getting Started" = [
+    { "⚙️ Installation" = "getting-started/installation.md" },
+    { "🤖 Your First Bot" = "getting-started/first-bot.md" },
+  ] },
+  { "📖 User Guide" = [
+    { "🔧 Bot Basics" = "user-guide/bot-basics.md" },
+    { "⌨️ Prefix Commands" = "user-guide/prefix-commands.md" },
+    { "⚡ Slash Commands" = "user-guide/slash-commands.md" },
+    { "✉️ Messages and Moderation" = "user-guide/message-operations.md" },
+    { "❗ Error Handling" = "user-guide/error-handling.md" },
+    { "🔗 External Integrations" = "user-guide/integrations.md" },
+  ] },
+  { "💡 Examples" = [
+    { "🎯 Basic Bot" = "examples/basic-bot.md" },
+    { "📨 Message Handlers" = "examples/message-handler.md" },
+    { "🎨 Rich Embeds" = "examples/embeds.md" },
+    { "📝 Logging Setup" = "examples/logging.md" },
+    { "⌨️ Prefix Commands" = "examples/prefix-commands.md" },
+  ] },
+  { "📚 API Reference" = [
+    { "🔌 Client" = "api/client.md" },
+  ] },
+  { "🎨 Brand Assets" = "assets.md" },
+  { "🔧 Troubleshooting" = "troubleshooting.md" },
+]
+
+[project.theme]
+variant = "modern"
+language = "en"
+custom_dir = "docs/overrides"
+logo = "images/rustycord-logo.png"
+favicon = "images/rustycord-favicon.png"
+features = [
+  "announce.dismiss",
+  "content.action.edit",
+  "content.action.view",
+  "content.code.annotate",
+  "content.code.copy",
+  "content.code.select",
+  "content.footnote.tooltips",
+  "content.tabs.link",
+  "content.tooltips",
+  "navigation.expand",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.instant.progress",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
+]
+
+[project.theme.font]
+text = "Inter"
+code = "JetBrains Mono"
+
+# Automatic system preference palette
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+primary = "deep purple"
+accent = "amber"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+# Light mode palette
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "deep purple"
+accent = "amber"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+# Dark mode palette
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "deep purple"
+accent = "amber"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+logo = "lucide/bot"
+edit = "lucide/file-pen"
+view = "lucide/file-code-2"
+
+[project.theme.icon.tag]
+default = "lucide/tag"
+rust = "simple/rust"
+discord = "fontawesome/brands/discord"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.snippets = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/iamdhakrey"
+name = "GitHub Profile"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github-alt"
+link = "https://github.com/iamdhakrey/rustycord"
+name = "rustycord Repository"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/discord"
+link = "https://discord.gg/rustycord"
+name = "Discord Community"
+
+[[project.extra.social]]
+icon = "simple/rust"
+link = "https://crates.io/crates/rustycord"
+name = "Crates.io Package"
+
+[[project.extra.social]]
+icon = "lucide/book-open"
+link = "https://docs.rs/rustycord"
+name = "API Documentation"

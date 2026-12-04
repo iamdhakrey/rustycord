@@ -1,6 +1,6 @@
 # RustyCord Makefile
 
-.PHONY: help build test check clean release release-patch release-minor release-major release-prerelease release-dry docs serve-docs
+.PHONY: help build test check clean release release-patch release-minor release-major release-pre release-dry docs docs-strict docs-clean deploy-docs serve-docs
 
 # Default target
 help:
@@ -13,7 +13,10 @@ help:
 	@echo "  clean         Clean build artifacts"
 	@echo ""
 	@echo "Documentation:"
-	@echo "  docs          Build documentation"
+	@echo "  docs          Build documentation with Zensical"
+	@echo "  docs-strict   Build documentation in strict mode"
+	@echo "  docs-clean    Clean generated documentation artifacts"
+	@echo "  deploy-docs   Build and deploy documentation to gh-pages"
 	@echo "  serve-docs    Serve documentation locally"
 	@echo ""
 	@echo "Release:"
@@ -39,10 +42,34 @@ clean:
 
 # Documentation commands
 docs:
-	mkdocs build
+	zensical build --clean
+
+docs-strict:
+	zensical build --clean --strict
+
+docs-clean:
+	rm -rf site .cache
 
 serve-docs:
-	mkdocs serve
+	zensical serve
+
+deploy-docs: docs-strict
+	@echo "🚀 Deploying documentation to gh-pages..."
+	@rm -rf .gh-pages-tmp
+	@git worktree prune
+	@git fetch origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages
+	@git worktree add --detach .gh-pages-tmp origin/gh-pages
+	@trap 'git worktree remove --force .gh-pages-tmp >/dev/null 2>&1 || rm -rf .gh-pages-tmp' EXIT; \
+	find .gh-pages-tmp -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} + && \
+	cp -R site/. .gh-pages-tmp/ && \
+	touch .gh-pages-tmp/.nojekyll && \
+	git -C .gh-pages-tmp add -A && \
+	if git -C .gh-pages-tmp diff --cached --quiet; then \
+		echo "ℹ️  No documentation changes to deploy."; \
+	else \
+		git -C .gh-pages-tmp commit -m "Deployed $$(git rev-parse --short HEAD) with Zensical" && \
+		git -C .gh-pages-tmp push origin HEAD:gh-pages; \
+	fi
 
 # Release commands
 release-dry:

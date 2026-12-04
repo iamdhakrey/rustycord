@@ -75,12 +75,12 @@ This page contains the official rustycord brand assets for use in documentation,
 <img src="/images/rustycord-favicon.png" alt="rustycord" width="32" height="32"> rustycord Project
 ```
 
-### MkDocs Configuration
-```yaml
-theme:
-  name: material
-  logo: images/rustycord-logo.png
-  favicon: images/rustycord-favicon.png
+### Zensical Configuration
+```toml
+[project.theme]
+variant = "modern"
+logo = "images/rustycord-logo.png"
+favicon = "images/rustycord-favicon.png"
 ```
 
 !!! tip "Responsive Design"

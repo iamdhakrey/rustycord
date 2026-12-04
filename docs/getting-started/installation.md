@@ -57,7 +57,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-rustycord = "0.1.0"
+rustycord = "0.2.0"
 tokio = { version = "1.40", features = ["full"] }
 async-trait = "0.1"
 log = "0.4"

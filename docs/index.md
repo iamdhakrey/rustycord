@@ -68,7 +68,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-rustycord = "0.1.5"
+rustycord = "0.2.0"
 tokio = { version = "1.0", features = ["full"] }
 ```
 
