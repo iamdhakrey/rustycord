@@ -686,6 +686,31 @@ impl HTTPClient {
         .await
     }
 
+    pub async fn delete_global_application_command(
+        &self,
+        application_id: &str,
+        command_id: &str,
+    ) -> HttpResult<()> {
+        self.delete_empty(&format!(
+            "applications/{}/commands/{}",
+            application_id, command_id
+        ))
+        .await
+    }
+
+    pub async fn delete_guild_application_command(
+        &self,
+        application_id: &str,
+        guild_id: &str,
+        command_id: &str,
+    ) -> HttpResult<()> {
+        self.delete_empty(&format!(
+            "applications/{}/guilds/{}/commands/{}",
+            application_id, guild_id, command_id
+        ))
+        .await
+    }
+
     pub async fn create_interaction_response(
         &self,
         interaction_id: &str,
