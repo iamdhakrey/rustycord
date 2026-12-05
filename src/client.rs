@@ -10,7 +10,13 @@ use crate::{
     handlers::event_dispatcher::EventDispatcher,
     http::{FileAttachment, HTTPClient, MessageResponse},
     message::MessageReference,
+    models::advanced_messaging::{BulkDeleteMessagesRequest, MessageHistoryQuery},
     models::guild::{Channel, CreateChannelRequest, Guild, Member, Role},
+    models::thread::{
+        CreateThreadFromMessageRequest, CreateThreadRequest, ModifyThreadRequest, ThreadChannel,
+        ThreadListResponse,
+    },
+    models::webhook::{CreateWebhookRequest, ExecuteWebhookRequest, ModifyWebhookRequest, Webhook},
     response::UserResponse,
 };
 
@@ -167,6 +173,184 @@ impl Client {
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         self.http
             .remove_reaction(channel_id, message_id, emoji)
+            .await
+    }
+
+    /// Retrieve channel messages using `before`, `after`, or `around`.
+    pub async fn get_channel_messages(
+        &self,
+        channel_id: &str,
+        query: &MessageHistoryQuery,
+    ) -> Result<Vec<MessageResponse>, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.get_channel_messages(channel_id, query).await
+    }
+
+    pub async fn bulk_delete_messages(
+        &self,
+        channel_id: &str,
+        request: &BulkDeleteMessagesRequest,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.http.bulk_delete_messages(channel_id, request).await
+    }
+
+    pub async fn create_thread_from_message(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        request: &CreateThreadFromMessageRequest,
+    ) -> Result<ThreadChannel, Box<dyn std::error::Error + Send + Sync>> {
+        self.http
+            .create_thread_from_message(channel_id, message_id, request)
+            .await
+    }
+
+    pub async fn create_thread(
+        &self,
+        channel_id: &str,
+        request: &CreateThreadRequest,
+    ) -> Result<ThreadChannel, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.create_thread(channel_id, request).await
+    }
+
+    pub async fn get_thread(
+        &self,
+        thread_id: &str,
+    ) -> Result<ThreadChannel, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.get_thread(thread_id).await
+    }
+
+    pub async fn modify_thread(
+        &self,
+        thread_id: &str,
+        request: &ModifyThreadRequest,
+    ) -> Result<ThreadChannel, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.modify_thread(thread_id, request).await
+    }
+
+    pub async fn delete_thread(
+        &self,
+        thread_id: &str,
+    ) -> Result<ThreadChannel, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.delete_thread(thread_id).await
+    }
+
+    pub async fn join_thread(
+        &self,
+        thread_id: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.http.join_thread(thread_id).await
+    }
+
+    pub async fn leave_thread(
+        &self,
+        thread_id: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.http.leave_thread(thread_id).await
+    }
+
+    pub async fn list_active_threads(
+        &self,
+        guild_id: &str,
+    ) -> Result<ThreadListResponse, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.list_active_threads(guild_id).await
+    }
+
+    pub async fn list_public_archived_threads(
+        &self,
+        channel_id: &str,
+    ) -> Result<ThreadListResponse, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.list_public_archived_threads(channel_id).await
+    }
+
+    pub async fn create_webhook(
+        &self,
+        channel_id: &str,
+        request: &CreateWebhookRequest,
+    ) -> Result<Webhook, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.create_webhook(channel_id, request).await
+    }
+
+    pub async fn get_channel_webhooks(
+        &self,
+        channel_id: &str,
+    ) -> Result<Vec<Webhook>, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.get_channel_webhooks(channel_id).await
+    }
+
+    pub async fn get_webhook(
+        &self,
+        webhook_id: &str,
+    ) -> Result<Webhook, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.get_webhook(webhook_id).await
+    }
+
+    pub async fn modify_webhook(
+        &self,
+        webhook_id: &str,
+        request: &ModifyWebhookRequest,
+    ) -> Result<Webhook, Box<dyn std::error::Error + Send + Sync>> {
+        self.http.modify_webhook(webhook_id, request).await
+    }
+
+    pub async fn delete_webhook(
+        &self,
+        webhook_id: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.http.delete_webhook(webhook_id).await
+    }
+
+    pub async fn get_webhook_with_token(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+    ) -> Result<Webhook, Box<dyn std::error::Error + Send + Sync>> {
+        self.http
+            .get_webhook_with_token(webhook_id, webhook_token)
+            .await
+    }
+
+    pub async fn modify_webhook_with_token(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+        request: &ModifyWebhookRequest,
+    ) -> Result<Webhook, Box<dyn std::error::Error + Send + Sync>> {
+        self.http
+            .modify_webhook_with_token(webhook_id, webhook_token, request)
+            .await
+    }
+
+    pub async fn delete_webhook_with_token(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.http
+            .delete_webhook_with_token(webhook_id, webhook_token)
+            .await
+    }
+
+    pub async fn execute_webhook(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+        request: &ExecuteWebhookRequest,
+        wait: Option<bool>,
+        thread_id: Option<&str>,
+    ) -> Result<Option<MessageResponse>, Box<dyn std::error::Error + Send + Sync>> {
+        self.http
+            .execute_webhook(webhook_id, webhook_token, request, wait, thread_id)
+            .await
+    }
+
+    pub async fn delete_webhook_execute_message(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+        message_id: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.http
+            .delete_webhook_execute_message(webhook_id, webhook_token, message_id)
             .await
     }
 

@@ -23,6 +23,7 @@ nav = [
     { "⚡ Slash Commands" = "user-guide/slash-commands.md" },
     { "🔐 Command Restrictions" = "user-guide/command-restrictions.md" },
     { "✉️ Messages and Moderation" = "user-guide/message-operations.md" },
+    { "🧵 Advanced Messaging" = "user-guide/advanced-messaging.md" },
     { "❗ Error Handling" = "user-guide/error-handling.md" },
     { "🔗 External Integrations" = "user-guide/integrations.md" },
   ] },
@@ -34,6 +35,9 @@ nav = [
     { "⌨️ Prefix Commands" = "examples/prefix-commands.md" },
     { "🔐 Restricted Prefix Commands" = "examples/restricted-prefix-commands.md" },
     { "⚡ Slash Commands" = "examples/slash-commands.md" },
+    { "🧵 Threads" = "examples/threads.md" },
+    { "🔗 Webhooks" = "examples/webhooks.md" },
+    { "🛡️ Message Administration" = "examples/message-administration.md" },
   ] },
   { "📚 API Reference" = [
     { "🔌 Client" = "api/client.md" },

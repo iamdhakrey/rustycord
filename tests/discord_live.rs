@@ -1,5 +1,9 @@
 use rustycord::client::Client;
 use rustycord::http::FileAttachment;
+use rustycord::prelude::{
+    BulkDeleteMessagesRequest, CreateThreadFromMessageRequest, CreateWebhookRequest,
+    ExecuteWebhookRequest, MessageHistoryQuery,
+};
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -29,6 +33,8 @@ async fn discord_test_guild_message_reaction_attachment_and_slash_command() {
     std::fs::write(&attachment_path, "RustyCord live attachment verification\n").unwrap();
 
     let mut message_ids = Vec::<String>::new();
+    let mut thread_ids = Vec::<String>::new();
+    let mut webhook_records = Vec::<(String, String, Option<String>)>::new();
     let (client, result) = async {
         let mut client = Client::new();
         let outcome: Result<Option<String>, String> = async {
@@ -131,6 +137,98 @@ async fn discord_test_guild_message_reaction_attachment_and_slash_command() {
             if created_command_id.is_empty() {
                 return Err("created slash command id was empty".to_string());
             }
+            let thread_request =
+                CreateThreadFromMessageRequest::new(format!("rclive-thread-{unique:x}"))
+                    .map_err(|e| e.to_string())?;
+            let thread = client
+                .create_thread_from_message(&channel_id, &message.id, &thread_request)
+                .await
+                .map_err(|e| e.to_string())?;
+            thread_ids.push(thread.id.clone());
+            let history = client
+                .get_channel_messages(
+                    &channel_id,
+                    &MessageHistoryQuery::new()
+                        .limit(10)
+                        .map_err(|e| e.to_string())?,
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            if !history.iter().any(|item| item.id == message.id) {
+                return Err("history lookup did not return the source message".to_string());
+            }
+            if let Some(thread_id) = thread_ids.pop() {
+                client
+                    .delete_thread(&thread_id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+
+            let bulk_one = client
+                .send_text_message(&channel_id, &format!("bulk test one {unique}"))
+                .await
+                .map_err(|e| e.to_string())?;
+            let bulk_two = client
+                .send_text_message(&channel_id, &format!("bulk test two {unique}"))
+                .await
+                .map_err(|e| e.to_string())?;
+            let bulk_request =
+                BulkDeleteMessagesRequest::new([bulk_one.id.clone(), bulk_two.id.clone()])
+                    .map_err(|e| e.to_string())?;
+            client
+                .bulk_delete_messages(&channel_id, &bulk_request)
+                .await
+                .map_err(|e| e.to_string())?;
+
+            let webhook_name = format!("rclive-hook-{unique:x}")
+                .chars()
+                .take(30)
+                .collect::<String>();
+            let webhook = client
+                .create_webhook(
+                    &channel_id,
+                    &CreateWebhookRequest::new(webhook_name).map_err(|e| e.to_string())?,
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            let webhook_token = webhook
+                .token
+                .clone()
+                .ok_or_else(|| "created webhook did not return a token".to_string())?;
+            webhook_records.push((webhook.id.clone(), webhook_token, None));
+            let execute_request = ExecuteWebhookRequest::default()
+                .content(format!("webhook verification {unique}"))
+                .username("RustyCord Test");
+            let sent_message = client
+                .execute_webhook(
+                    &webhook.id,
+                    webhook_records
+                        .last()
+                        .map(|record| record.1.as_str())
+                        .unwrap_or(""),
+                    &execute_request,
+                    Some(true),
+                    None,
+                )
+                .await
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| "wait=true webhook did not return a message".to_string())?;
+            if let Some(record) = webhook_records.last_mut() {
+                record.2 = Some(sent_message.id.clone());
+            }
+
+            if let Some((_webhook_id, webhook_token, Some(sent_message_id))) = webhook_records.pop()
+            {
+                client
+                    .delete_webhook_execute_message(&webhook.id, &webhook_token, &sent_message_id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                client
+                    .delete_webhook(&webhook.id)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+
             Ok(Some(created_command_id))
         }
         .await;
@@ -154,6 +252,25 @@ async fn discord_test_guild_message_reaction_attachment_and_slash_command() {
         if let Err(e) = client.delete_message(&channel_id, message_id).await {
             cleanup_error = Some(format!("message cleanup failed for {message_id}: {e}"));
         }
+    }
+    for thread_id in thread_ids.iter().rev() {
+        if let Err(e) = client.delete_thread(thread_id).await {
+            cleanup_error = Some(format!("thread cleanup failed for {thread_id}: {e}"));
+        }
+    }
+    for (webhook_id, mut webhook_token, message_id) in webhook_records.drain(..) {
+        if let Some(message_id) = message_id {
+            if let Err(e) = client
+                .delete_webhook_execute_message(&webhook_id, &webhook_token, &message_id)
+                .await
+            {
+                cleanup_error = Some(format!("webhook message cleanup failed: {e}"));
+            }
+        }
+        if let Err(e) = client.delete_webhook(&webhook_id).await {
+            cleanup_error = Some(format!("webhook cleanup failed: {e}"));
+        }
+        webhook_token.clear();
     }
     tokio::fs::remove_file(&attachment_path).await.ok();
 

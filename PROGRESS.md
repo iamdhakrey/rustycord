@@ -72,10 +72,10 @@ rustycord is a Discord bot library for Rust, designed to be a competitor to sere
 ### 📋 Lower Priority (v0.3.x+ - Advanced Features)
 
 #### Advanced Messaging
-- [ ] **Message threading support** - Advanced conversations
-- [ ] **Bulk message deletion** - Moderation efficiency
-- [ ] **Message history retrieval** - Data access
-- [ ] **Webhook management** - External integrations
+- [x] **Message threading support** - Advanced conversations
+- [x] **Bulk message deletion** - Moderation efficiency
+- [x] **Message history retrieval** - Data access
+- [x] **Webhook management** - External integrations
 
 #### Interaction System
 - [ ] **Message components** (buttons, select menus) - Rich interactions

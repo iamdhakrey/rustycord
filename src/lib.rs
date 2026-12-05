@@ -69,7 +69,17 @@ pub mod prelude {
         SlashCommandBuilder, SlashCommandOption, SlashCommandRegistry,
     };
     pub use crate::message::{MessageReference, ReactionEventPayload};
+    pub use crate::models::advanced_messaging::{
+        BulkDeleteMessagesRequest, MessageHistoryQuery, MessagingValidationError,
+    };
     pub use crate::models::guild::{Channel, CreateChannelRequest, Guild, Member, Role};
+    pub use crate::models::thread::{
+        CreateThreadFromMessageRequest, CreateThreadRequest, ModifyThreadRequest, ThreadChannel,
+        ThreadListResponse,
+    };
+    pub use crate::models::webhook::{
+        CreateWebhookRequest, ExecuteWebhookRequest, ModifyWebhookRequest, Webhook,
+    };
     pub use crate::prefix::{
         EchoPrefixCommand, HelpCommand, PingCommand, PrefixCommand, PrefixListener,
     };

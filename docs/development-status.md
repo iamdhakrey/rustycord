@@ -76,6 +76,11 @@ rustycord is in **Alpha development** with the following characteristics:
 <td>Registration, option types, interaction dispatch, callback responses, and shared access restrictions</td>
 </tr>
 <tr>
+<td>Advanced Messaging</td>
+<td class="status-working">✅ Working</td>
+<td>Threads, history retrieval, bulk deletion, and webhook management verified in a Discord test guild</td>
+</tr>
+<tr>
 <td>Voice Support</td>
 <td class="status-missing">❌ Missing</td>
 <td>Not planned for initial release</td>

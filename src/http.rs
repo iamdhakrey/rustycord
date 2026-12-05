@@ -9,7 +9,13 @@ use crate::{
     embeds::Embed,
     http_rate_limit::RateLimiter,
     message::MessageReference,
+    models::advanced_messaging::{BulkDeleteMessagesRequest, MessageHistoryQuery},
     models::guild::{Channel, CreateChannelRequest, Guild, Member, Role},
+    models::thread::{
+        CreateThreadFromMessageRequest, CreateThreadRequest, ModifyThreadRequest, ThreadChannel,
+        ThreadListResponse,
+    },
+    models::webhook::{CreateWebhookRequest, ExecuteWebhookRequest, ModifyWebhookRequest, Webhook},
     response::UserResponse,
 };
 
@@ -30,6 +36,25 @@ fn reaction_emoji_path(emoji: &str) -> String {
         emoji
     };
     encode(normalized).into_owned()
+}
+
+fn safe_endpoint_for_logs(endpoint: &str) -> String {
+    let (path, query) = endpoint
+        .split_once('?')
+        .map(|(path, query)| (path, format!("?{query}")))
+        .unwrap_or((endpoint, String::new()));
+    let segments = path.split('/').collect::<Vec<_>>();
+    if segments.first() == Some(&"webhooks") && segments.len() >= 3 {
+        return format!("webhooks/{}/<token>{}", segments[1], query);
+    }
+    if segments.first() == Some(&"interactions") && segments.len() >= 4 {
+        return format!(
+            "interactions/{}/<token>/{}",
+            segments[1],
+            segments[3..].join("/")
+        );
+    }
+    endpoint.to_string()
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -154,6 +179,11 @@ impl HTTPClient {
             .header("User-Agent", Self::USER_AGENT)
     }
 
+    fn unauthenticated_builder(&self, method: Method, endpoint: &str) -> reqwest::RequestBuilder {
+        self.client
+            .request(method, format!("{}/{}", Self::API_URL, endpoint))
+    }
+
     async fn send_request<T>(
         &self,
         endpoint: &str,
@@ -162,12 +192,13 @@ impl HTTPClient {
     where
         T: DeserializeOwned,
     {
+        let safe_endpoint = safe_endpoint_for_logs(endpoint);
         for attempt in 0..=Self::MAX_RATE_LIMIT_RETRIES {
-            if let Some(wait) = self.rate_limiter.should_wait_before_send(endpoint) {
+            if let Some(wait) = self.rate_limiter.should_wait_before_send(&safe_endpoint) {
                 log::warn!(
                     "⏸️ Pre-emptively waiting {:.3}s for Discord bucket: {}",
                     wait.as_secs_f64(),
-                    RateLimiter::bucket_key(endpoint)
+                    RateLimiter::bucket_key(&safe_endpoint)
                 );
                 tokio::time::sleep(wait).await;
             }
@@ -175,17 +206,18 @@ impl HTTPClient {
             let response = build().send().await?;
             let status = response.status();
             let headers = response.headers().clone();
-            self.rate_limiter.update_from_headers(endpoint, &headers);
+            self.rate_limiter
+                .update_from_headers(&safe_endpoint, &headers);
             let body = response.bytes().await.unwrap_or_default();
 
             if status == StatusCode::TOO_MANY_REQUESTS {
                 let body_text = String::from_utf8_lossy(&body).to_string();
                 let retry_after = RateLimiter::retry_delay(&headers, Some(&body));
-                self.rate_limiter.record_retry(endpoint, retry_after);
+                self.rate_limiter.record_retry(&safe_endpoint, retry_after);
 
                 if attempt == Self::MAX_RATE_LIMIT_RETRIES {
                     return Err(crate::http_rate_limit::RateLimitError {
-                        bucket: RateLimiter::bucket_key(endpoint),
+                        bucket: RateLimiter::bucket_key(&safe_endpoint),
                         status,
                         retry_after,
                         body: Some(body_text),
@@ -197,7 +229,7 @@ impl HTTPClient {
                     .unwrap_or_else(|| Duration::from_millis(250 * (attempt as u64 + 1)));
                 log::warn!(
                     "⏳ Discord returned 429 for {}; retrying in {:.3}s (attempt {}/{})",
-                    endpoint,
+                    safe_endpoint,
                     wait.as_secs_f64(),
                     attempt + 1,
                     Self::MAX_RATE_LIMIT_RETRIES
@@ -208,10 +240,10 @@ impl HTTPClient {
 
             if !status.is_success() {
                 let error = String::from_utf8_lossy(&body).to_string();
-                log::error!("❌ HTTP {} {} failed: {}", status, endpoint, error);
+                log::error!("❌ HTTP {} {} failed: {}", status, safe_endpoint, error);
                 return Err(format!(
                     "Discord API request failed ({} {}): {}",
-                    status, endpoint, error
+                    status, safe_endpoint, error
                 )
                 .into());
             }
@@ -379,6 +411,259 @@ impl HTTPClient {
     pub async fn delete_message(&self, channel_id: &str, message_id: &str) -> HttpResult<()> {
         let endpoint = format!("channels/{}/messages/{}", channel_id, message_id);
         self.delete_empty(&endpoint).await
+    }
+
+    /// Retrieve message history using `before`, `after`, or `around` pagination.
+    pub async fn get_channel_messages(
+        &self,
+        channel_id: &str,
+        query: &MessageHistoryQuery,
+    ) -> HttpResult<Vec<MessageResponse>> {
+        query.validate()?;
+        let endpoint = format!("channels/{}/messages", channel_id);
+        self.send_request(&endpoint, || {
+            let builder = self.builder(Method::GET, &endpoint);
+            let builder = if let Some(limit) = query.limit {
+                builder.query(&[("limit", limit)])
+            } else {
+                builder
+            };
+            let builder = if let Some(around) = &query.around {
+                builder.query(&[("around", around)])
+            } else {
+                builder
+            };
+            let builder = if let Some(before) = &query.before {
+                builder.query(&[("before", before)])
+            } else {
+                builder
+            };
+            if let Some(after) = &query.after {
+                builder.query(&[("after", after)])
+            } else {
+                builder
+            }
+        })
+        .await
+    }
+
+    /// Bulk delete up to 100 messages with duplicate/amount validation.
+    pub async fn bulk_delete_messages(
+        &self,
+        channel_id: &str,
+        request: &BulkDeleteMessagesRequest,
+    ) -> HttpResult<()> {
+        request.validate()?;
+        self.post_json(
+            &format!("channels/{}/messages/bulk-delete", channel_id),
+            request,
+        )
+        .await
+    }
+
+    /// Create a reply thread anchored to an existing message.
+    pub async fn create_thread_from_message(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        request: &CreateThreadFromMessageRequest,
+    ) -> HttpResult<ThreadChannel> {
+        request.validate()?;
+        self.post_json(
+            &format!("channels/{}/messages/{}/threads", channel_id, message_id),
+            request,
+        )
+        .await
+    }
+
+    /// Create an unanchored channel thread.
+    pub async fn create_thread(
+        &self,
+        channel_id: &str,
+        request: &CreateThreadRequest,
+    ) -> HttpResult<ThreadChannel> {
+        request.validate()?;
+        self.post_json(&format!("channels/{}/threads", channel_id), request)
+            .await
+    }
+
+    pub async fn get_thread(&self, thread_id: &str) -> HttpResult<ThreadChannel> {
+        self.get_json(&format!("channels/{}", thread_id)).await
+    }
+
+    pub async fn modify_thread(
+        &self,
+        thread_id: &str,
+        request: &ModifyThreadRequest,
+    ) -> HttpResult<ThreadChannel> {
+        request.validate()?;
+        self.patch_json(&format!("channels/{}", thread_id), request)
+            .await
+    }
+
+    pub async fn delete_thread(&self, thread_id: &str) -> HttpResult<ThreadChannel> {
+        self.send_request(&format!("channels/{}", thread_id), || {
+            self.builder(Method::DELETE, &format!("channels/{}", thread_id))
+        })
+        .await
+    }
+
+    pub async fn join_thread(&self, thread_id: &str) -> HttpResult<()> {
+        self.send_request(
+            &format!("channels/{}/thread-members/@me", thread_id),
+            || {
+                self.builder(
+                    Method::PUT,
+                    &format!("channels/{}/thread-members/@me", thread_id),
+                )
+            },
+        )
+        .await
+    }
+
+    pub async fn leave_thread(&self, thread_id: &str) -> HttpResult<()> {
+        self.delete_empty(&format!("channels/{}/thread-members/@me", thread_id))
+            .await
+    }
+
+    pub async fn list_active_threads(&self, guild_id: &str) -> HttpResult<ThreadListResponse> {
+        self.get_json(&format!("guilds/{}/threads/active", guild_id))
+            .await
+    }
+
+    pub async fn list_public_archived_threads(
+        &self,
+        channel_id: &str,
+    ) -> HttpResult<ThreadListResponse> {
+        self.get_json(&format!("channels/{}/threads/archived/public", channel_id))
+            .await
+    }
+
+    pub async fn list_private_archived_threads(
+        &self,
+        channel_id: &str,
+    ) -> HttpResult<ThreadListResponse> {
+        self.get_json(&format!(
+            "channels/{}/users/@me/threads/archived/private",
+            channel_id
+        ))
+        .await
+    }
+
+    pub async fn create_webhook(
+        &self,
+        channel_id: &str,
+        request: &CreateWebhookRequest,
+    ) -> HttpResult<Webhook> {
+        request.validate()?;
+        self.post_json(&format!("channels/{}/webhooks", channel_id), request)
+            .await
+    }
+
+    pub async fn get_channel_webhooks(&self, channel_id: &str) -> HttpResult<Vec<Webhook>> {
+        self.get_json(&format!("channels/{}/webhooks", channel_id))
+            .await
+    }
+
+    pub async fn get_guild_webhooks(&self, guild_id: &str) -> HttpResult<Vec<Webhook>> {
+        self.get_json(&format!("guilds/{}/webhooks", guild_id))
+            .await
+    }
+
+    pub async fn get_webhook(&self, webhook_id: &str) -> HttpResult<Webhook> {
+        self.get_json(&format!("webhooks/{}", webhook_id)).await
+    }
+
+    pub async fn get_webhook_with_token(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+    ) -> HttpResult<Webhook> {
+        let endpoint = format!("webhooks/{}/{}", webhook_id, webhook_token);
+        self.send_request(&endpoint, || {
+            self.unauthenticated_builder(Method::GET, &endpoint)
+        })
+        .await
+    }
+
+    pub async fn modify_webhook(
+        &self,
+        webhook_id: &str,
+        request: &ModifyWebhookRequest,
+    ) -> HttpResult<Webhook> {
+        self.patch_json(&format!("webhooks/{}", webhook_id), request)
+            .await
+    }
+
+    pub async fn modify_webhook_with_token(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+        request: &ModifyWebhookRequest,
+    ) -> HttpResult<Webhook> {
+        let endpoint = format!("webhooks/{}/{}", webhook_id, webhook_token);
+        self.send_request(&endpoint, || {
+            self.unauthenticated_builder(Method::PATCH, &endpoint)
+                .json(request)
+        })
+        .await
+    }
+
+    pub async fn delete_webhook(&self, webhook_id: &str) -> HttpResult<()> {
+        self.delete_empty(&format!("webhooks/{}", webhook_id)).await
+    }
+
+    pub async fn delete_webhook_with_token(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+    ) -> HttpResult<()> {
+        let endpoint = format!("webhooks/{}/{}", webhook_id, webhook_token);
+        self.send_request(&endpoint, || {
+            self.unauthenticated_builder(Method::DELETE, &endpoint)
+        })
+        .await
+    }
+
+    pub async fn execute_webhook(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+        request: &ExecuteWebhookRequest,
+        wait: Option<bool>,
+        thread_id: Option<&str>,
+    ) -> HttpResult<Option<MessageResponse>> {
+        request.validate()?;
+        let endpoint = format!("webhooks/{}/{}", webhook_id, webhook_token);
+        self.send_request(&endpoint, || {
+            let mut builder = self
+                .unauthenticated_builder(Method::POST, &endpoint)
+                .json(request);
+            if let Some(wait) = wait {
+                builder = builder.query(&[("wait", wait)]);
+            }
+            if let Some(thread_id) = thread_id {
+                builder = builder.query(&[("thread_id", thread_id)]);
+            }
+            builder
+        })
+        .await
+    }
+
+    pub async fn delete_webhook_execute_message(
+        &self,
+        webhook_id: &str,
+        webhook_token: &str,
+        message_id: &str,
+    ) -> HttpResult<()> {
+        let endpoint = format!(
+            "webhooks/{}/{}/messages/{}",
+            webhook_id, webhook_token, message_id
+        );
+        self.send_request(&endpoint, || {
+            self.unauthenticated_builder(Method::DELETE, &endpoint)
+        })
+        .await
     }
 
     /// Send files using Discord's multipart message upload format.
@@ -730,7 +1015,7 @@ impl HTTPClient {
 
 #[cfg(test)]
 mod tests {
-    use super::{reaction_emoji_path, EditMessageRequest, FileAttachment};
+    use super::{reaction_emoji_path, safe_endpoint_for_logs, EditMessageRequest, FileAttachment};
     use crate::message::MessageReference;
 
     #[test]
@@ -765,6 +1050,18 @@ mod tests {
             .description("Monthly report");
         assert_eq!(attachment.filename.as_deref(), Some("monthly-report.txt"));
         assert_eq!(attachment.description.as_deref(), Some("Monthly report"));
+    }
+
+    #[test]
+    fn webhook_endpoints_redact_tokens_from_logging_and_rate_limit_context() {
+        assert_eq!(
+            safe_endpoint_for_logs("webhooks/123/secret-token/messages/555?wait=true"),
+            "webhooks/123/<token>?wait=true"
+        );
+        assert_eq!(
+            safe_endpoint_for_logs("interactions/123/secret-token/callback"),
+            "interactions/123/<token>/callback"
+        );
     }
 
     #[test]

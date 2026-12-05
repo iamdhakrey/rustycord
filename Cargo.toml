@@ -1,6 +1,6 @@
 [package]
 name = "rustycord"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 description = "A fast, lightweight, and feature-rich Discord bot library written in Rust."
 license = "MIT"
@@ -62,4 +62,17 @@ path = "examples/restricted_prefix_commands/src/main.rs"
 [[example]]
 name = "slash_commands"
 path = "examples/slash_commands/src/main.rs"
+
+[[example]]
+name = "threads"
+path = "examples/threads/src/main.rs"
+
+[[example]]
+name = "webhooks"
+path = "examples/webhooks/src/main.rs"
+
+[[example]]
+name = "message_administration"
+path = "examples/message_administration/src/main.rs"
+
 

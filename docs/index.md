@@ -85,6 +85,9 @@ Ready to build your first Discord bot? Check out our [Getting Started Guide](get
 - [Logging](examples/logging.md) - Comprehensive logging setup
 - [Restricted Prefix Commands](examples/restricted-prefix-commands.md) - Role-restricted command setup
 - [Slash Commands](examples/slash-commands.md) - Application commands with options and restrictions
+- [Threads](examples/threads.md) - Create and manage channel threads
+- [Webhooks](examples/webhooks.md) - External integration through managed webhooks
+- [Message Administration](examples/message-administration.md) - History retrieval and bulk deletion
 
 ## Documentation
 
@@ -92,6 +95,7 @@ Ready to build your first Discord bot? Check out our [Getting Started Guide](get
 - [Slash Commands](user-guide/slash-commands.md) - Register and handle application commands
 - [Command Restrictions](user-guide/command-restrictions.md) - User, role, channel, and permission policies
 - [Messages and Moderation](user-guide/message-operations.md) - Replies, files, reactions, and guild controls
+- [Advanced Messaging](user-guide/advanced-messaging.md) - Threads, history, bulk deletion, and webhooks
 - [API Reference](api/client.md) - Complete API documentation
 - [Examples](examples/basic-bot.md) - Working code examples
 

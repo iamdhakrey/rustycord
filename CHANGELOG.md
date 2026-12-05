@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-04
+
+### ✨ Features
+- feat: add validated message-thread create, retrieve, modify, archive, join, leave, list, and delete endpoints
+- feat: add message-history retrieval with validated limit and `before`, `after`, and `around` cursors
+- feat: add bulk message deletion with local count, duplicate, and empty-ID validation
+- feat: add complete webhook create, list, get, modify, delete, execute, and webhook-message cleanup support
+- feat: redact webhook and interaction tokens from rate-limit and error logging paths
+- test: cover all advanced messaging workflows against the configured Discord test guild
+- docs/example: add thread, webhook, and message-administration examples and guides
+
 ## [0.3.0] - 2026-12-04
 
 ### ✨ Features
